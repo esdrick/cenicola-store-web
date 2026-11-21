@@ -7,7 +7,23 @@ import { getTasa } from "@/lib/tasa-cambio";
 import { sendOrderCreatedEmail } from "@/lib/email";
 import { isDivisasPaymentMethod } from "@/lib/whatsapp";
 import { checkRateLimit } from "@/lib/rate-limiter";
+import { getPromoState } from "@/lib/promo/server";
+import { calculateCart, fromCents, roundUpUsdTotal, toCents } from "@/lib/promo/pricing";
 import type { PaymentType } from "@/app/generated/prisma/client";
+
+class PriceMismatchError extends Error {
+  updatedPricing: ReturnType<typeof calculateCart>;
+  promoState: Awaited<ReturnType<typeof getPromoState>>;
+  constructor(
+    updatedPricing: ReturnType<typeof calculateCart>,
+    promoState: Awaited<ReturnType<typeof getPromoState>>
+  ) {
+    super("La promoción terminó o cambió. Actualizamos tus precios: revisa el total antes de confirmar");
+    this.name = "PriceMismatchError";
+    this.updatedPricing = updatedPricing;
+    this.promoState = promoState;
+  }
+}
 
 function getSecret() {
   const secret = process.env.NEXTAUTH_SECRET;
@@ -86,6 +102,7 @@ export async function POST(request: NextRequest) {
       notes,
       items,
       payment,
+      expected_total,
       hp_field,
       form_loaded_at,
     } = body;
@@ -210,14 +227,17 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Determine payment method and volume pricing
+    // Re-read real promo state on the server (ALWAYS ignores preview mode)
+    const promoState = await getPromoState({ allowPreview: false });
+
+    // Determine payment method
     const cleanPaymentStr = `${payment?.payment_type || ""} ${payment?.payment_name || ""}`.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     const isDivisasPayment =
       Boolean(payment?.is_divisas) ||
       isDivisasPaymentMethod(cleanPaymentStr) ||
       isDivisasPaymentMethod(validPaymentType);
     const pricingMethod = isDivisasPayment ? "divisas" : "bcv";
-    const totalCartCount = items.reduce((sum: number, i: { quantity?: number }) => sum + (Number(i.quantity) || 1), 0);
+    const promoPaymentMethod = isDivisasPayment ? "divisa" : "bcv";
 
     const pickPrice = (specific: number, ...fallbacks: number[]): number => {
       if (specific > 0) return specific;
@@ -311,17 +331,26 @@ export async function POST(request: NextRequest) {
         lockedVariantsMap.set(varId, variantRow);
       }
 
-      // Fetch parent products to verify is_active and build rich order snapshots
+      // Fetch parent products to verify is_active, read product.type, and build rich order snapshots
       const productIds = Array.from(new Set(Array.from(lockedVariantsMap.values()).map((v) => v.product_id)));
       const products = await tx.product.findMany({
         where: { id: { in: productIds } },
-        select: { id: true, name: true, color: true, is_active: true },
+        select: { id: true, name: true, type: true, color: true, is_active: true },
       });
       const productMap = new Map(products.map((p) => [p.id, p]));
 
-      // 2. Calculate items subtotal
-      let totalUsd = 0;
-      const orderItems = [];
+      // 2. Build authoritative pricing inputs from DB rows (never trusting browser prices)
+      const validatedLineEntries: Array<{
+        variant: NonNullable<ReturnType<typeof lockedVariantsMap.get>>;
+        product: NonNullable<ReturnType<typeof productMap.get>>;
+        qty: number;
+        baseBcvPrice: number;
+        baseDivisaPrice: number;
+        bundleBcvPrice: number;
+        bundleDivisaPrice: number;
+        mayorBcvPrice: number;
+        mayorDivisaPrice: number;
+      }> = [];
 
       for (const item of items) {
         const variant = lockedVariantsMap.get(item.variant_id);
@@ -331,7 +360,7 @@ export async function POST(request: NextRequest) {
           throw new Error("Algunos productos de tu carrito ya no están disponibles.");
         }
 
-        const qty = Number(item.quantity) || 1;
+        const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
         const baseBcvPrice = Number(variant.price_bcv || 0);
         const baseDivisaPrice = pickPrice(Number(variant.price_divisas || 0), baseBcvPrice);
         const bundleBcvPrice = pickPrice(Number(variant.price_bundle_bcv || 0), baseBcvPrice);
@@ -339,42 +368,72 @@ export async function POST(request: NextRequest) {
         const mayorBcvPrice = pickPrice(Number(variant.price_mayor_bcv || 0), baseBcvPrice);
         const mayorDivisaPrice = pickPrice(Number(variant.price_mayor_divisas || 0), baseDivisaPrice, baseBcvPrice);
 
-        let unitPrice = baseBcvPrice;
-        if (pricingMethod === "bcv") {
-          if (totalCartCount >= 6) unitPrice = mayorBcvPrice;
-          else if (totalCartCount >= 3) unitPrice = bundleBcvPrice;
-          else unitPrice = baseBcvPrice;
-        } else {
-          if (totalCartCount >= 6) unitPrice = mayorDivisaPrice;
-          else if (totalCartCount >= 3) unitPrice = bundleDivisaPrice;
-          else unitPrice = baseDivisaPrice;
-        }
-
-        const subtotal = parseFloat((unitPrice * qty).toFixed(2));
-        totalUsd += subtotal;
-
-        orderItems.push({
-          variant_id: variant.id,
-          quantity: qty,
-          unit_price_usd: unitPrice,
-          subtotal_usd: subtotal,
-          snapshot: {
-            product_name: product.name,
-            color: product.color,
-            size: variant.size,
-            sku: variant.sku,
-            price_bcv: baseBcvPrice,
-            price_divisas: baseDivisaPrice,
-            price_bundle_bcv: bundleBcvPrice,
-            price_bundle_divisas: bundleDivisaPrice,
-            price_mayor_bcv: mayorBcvPrice,
-            price_mayor_divisas: mayorDivisaPrice,
-          },
+        validatedLineEntries.push({
+          variant,
+          product,
+          qty,
+          baseBcvPrice,
+          baseDivisaPrice,
+          bundleBcvPrice,
+          bundleDivisaPrice,
+          mayorBcvPrice,
+          mayorDivisaPrice,
         });
       }
 
-      // Round UP order total to next integer (e.g. 33.33 -> 34, 39.98 -> 40)
-      totalUsd = Math.ceil(totalUsd);
+      const pricingResult = calculateCart(
+        validatedLineEntries.map((entry) => ({
+          variantId: entry.variant.id,
+          productId: entry.product.id,
+          productType: entry.product.type,
+          quantity: entry.qty,
+          priceBcv: entry.baseBcvPrice,
+          priceDivisa: entry.baseDivisaPrice,
+          priceBundleBcv: entry.bundleBcvPrice,
+          priceBundleDivisa: entry.bundleDivisaPrice,
+          priceMayorBcv: entry.mayorBcvPrice,
+          priceMayorDivisa: entry.mayorDivisaPrice,
+        })),
+        promoState,
+        promoPaymentMethod
+      );
+
+      // Verify client-seen total matches server-recalculated total (catches promo expiration/changes mid-checkout)
+      if (expected_total !== undefined && expected_total !== null) {
+        const clientTotalCents = toCents(expected_total);
+        const serverTotalCents = toCents(pricingResult.total);
+        if (clientTotalCents !== serverTotalCents) {
+          throw new PriceMismatchError(pricingResult, promoState);
+        }
+      }
+
+      const totalUsd = roundUpUsdTotal(pricingResult.total);
+      const orderItems = validatedLineEntries.map((entry, idx) => {
+        const calcLine = pricingResult.items[idx];
+        return {
+          variant_id: entry.variant.id,
+          quantity: entry.qty,
+          unit_price_usd: calcLine.finalUnitPrice,
+          subtotal_usd: calcLine.finalSubtotal,
+          originalUnitPrice: calcLine.hasPromo ? calcLine.originalUnitPrice : null,
+          promoCampaignName: calcLine.hasPromo ? promoState.campaignName : null,
+          promoGroupName: calcLine.hasPromo ? calcLine.promoGroupName : null,
+          promoTier: calcLine.hasPromo ? calcLine.promoTier : null,
+          snapshot: {
+            product_name: entry.product.name,
+            product_type: entry.product.type,
+            color: entry.product.color,
+            size: entry.variant.size,
+            sku: entry.variant.sku,
+            price_bcv: entry.baseBcvPrice,
+            price_divisas: entry.baseDivisaPrice,
+            price_bundle_bcv: entry.bundleBcvPrice,
+            price_bundle_divisas: entry.bundleDivisaPrice,
+            price_mayor_bcv: entry.mayorBcvPrice,
+            price_mayor_divisas: entry.mayorDivisaPrice,
+          },
+        };
+      });
 
       // 3. Smart CustomerAccount Resolution & Update
       let customerAccountId: string | null = authenticatedAccountId;
@@ -445,6 +504,10 @@ export async function POST(request: NextRequest) {
             subtotal_bcv_usd: pricingMethod === "bcv" ? item.subtotal_usd : 0,
             subtotal_divisas_usd: pricingMethod === "divisas" ? item.subtotal_usd : 0,
             variant_snapshot: item.snapshot,
+            originalUnitPrice: item.originalUnitPrice,
+            promoCampaignName: item.promoCampaignName,
+            promoGroupName: item.promoGroupName,
+            promoTier: item.promoTier,
           },
         });
 
@@ -482,10 +545,10 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // 6. Create Order Payment
+      // 7. Create Order Payment
       const today = new Date().toISOString().slice(0, 10);
       const isVesPayment = ["efectivo_bs", "transferencia", "pago_movil"].includes(validPaymentType);
-      const paidAmtUsd = payment.amount_usd ? Math.ceil(Number(payment.amount_usd)) : totalUsd;
+      const paidAmtUsd = roundUpUsdTotal(totalUsd);
       const paidAmtVes = isVesPayment ? parseFloat((paidAmtUsd * tasaRate).toFixed(2)) : null;
 
       const finalRef = isCash
@@ -509,10 +572,26 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // Compute saved promo savings directly from persisted order items and order total
+      const hasAnyPromoItem = orderItems.some((item) => item.promoTier !== null);
+      const savedOriginalTotalCents = orderItems.reduce(
+        (sum, item) => sum + toCents(item.originalUnitPrice ?? item.unit_price_usd) * item.quantity,
+        0
+      );
+      const savedPromoSavings = hasAnyPromoItem
+        ? Math.max(0, fromCents(savedOriginalTotalCents - toCents(totalUsd)))
+        : 0;
+      const savedCampaignName =
+        savedPromoSavings > 0
+          ? orderItems.find((item) => item.promoCampaignName)?.promoCampaignName ?? undefined
+          : undefined;
+
       return {
         order_number: orderNumber,
         total_usd: totalUsd,
         total_ves: isVesPayment ? (paidAmtVes ?? undefined) : undefined,
+        promo_savings: savedPromoSavings,
+        promo_campaign_name: savedCampaignName,
         customer_email: customer_email.trim().toLowerCase(),
         customer_name: customer_name.trim(),
         shipping_company: shipping_company.trim(),
@@ -525,7 +604,7 @@ export async function POST(request: NextRequest) {
     const protocol = request.headers.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || `${protocol}://${host}`;
 
-    // 7. Send confirmation email to customer (await execution for Vercel serverless stability)
+    // 8. Send confirmation email to customer (await execution for Vercel serverless stability)
     const emailRes = await sendOrderCreatedEmail({
       to: result.customer_email,
       customerName: result.customer_name,
@@ -536,6 +615,8 @@ export async function POST(request: NextRequest) {
       address: result.address,
       paymentMethod: result.payment_type === "efectivo_usd" ? "Efectivo en Tienda (USD Divisas)" : payment.payment_type,
       trackingUrl: `${baseUrl}/consultar-orden`,
+      promoSavings: result.promo_savings,
+      promoCampaignName: result.promo_campaign_name,
     }).catch((err) => ({
       success: false,
       error: err instanceof Error ? err.message : String(err),
@@ -549,11 +630,25 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         order_number: result.order_number,
+        total_usd: result.total_usd,
+        promo_savings: result.promo_savings,
+        promo_campaign_name: result.promo_campaign_name,
         message: "Orden creada exitosamente. Estamos verificando tu pago.",
       },
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof PriceMismatchError) {
+      return NextResponse.json(
+        {
+          error: err.message,
+          code: "PRICE_MISMATCH",
+          updated_pricing: err.updatedPricing,
+          promo_state: err.promoState,
+        },
+        { status: 409 }
+      );
+    }
     const msg = err instanceof Error ? err.message : "Error al procesar el checkout";
     console.error("POST /api/store/checkout:", err);
     return NextResponse.json({ error: msg }, { status: 422 });

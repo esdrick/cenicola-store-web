@@ -82,6 +82,8 @@ export type WhatsAppOrderPayload = {
   }[];
   totalUsd: number;
   totalVes: number;
+  promoSavings?: number;
+  promoCampaignName?: string;
 };
 
 // Explicit Unicode escape codes so Webpack/SWC compiler never corrupts multi-byte emojis
@@ -204,6 +206,9 @@ export function formatWhatsAppOrderMessage(payload: WhatsAppOrderPayload): strin
     text += `Talla: ${item.size}${item.color ? ` | Color: ${item.color}` : ""}${tierBadge}\n\n`;
   });
 
+  if (payload.promoSavings && payload.promoSavings > 0 && payload.promoCampaignName) {
+    text += `*Ahorraste $${payload.promoSavings.toFixed(2)} con ${payload.promoCampaignName}*\n`;
+  }
   text += `*${EMOJI.coin} Total USD: $${payload.totalUsd.toFixed(2)}*\n`;
   if (!isDivisasPaymentMethod(payload.paymentMethod)) {
     text += `*${EMOJI.flagVe} Total Bs (BCV ${payload.bcvRate.toFixed(2)}): Bs. ${payload.totalVes.toLocaleString("es-VE", { minimumFractionDigits: 2 })}*\n`;

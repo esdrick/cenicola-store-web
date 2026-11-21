@@ -74,6 +74,7 @@ export default function CatalogClient() {
     addToCart({
       variant_id: variant.id,
       product_id: quickAddTargetProduct.id,
+      product_type: quickAddTargetProduct.type,
       name: quickAddTargetProduct.name,
       size: variant.size,
       color: quickAddTargetProduct.color,
@@ -180,42 +181,26 @@ export default function CatalogClient() {
     fetchProducts();
   }, [fetchProducts]);
 
-  // Restore scroll position to the exact clicked product after loading products
+  // Restore scroll position only once after returning from a clicked product card
   useEffect(() => {
     if (!loading && products.length > 0) {
       try {
         const lastProductId = sessionStorage.getItem("cenicola_last_clicked_product_id");
         const savedScroll = sessionStorage.getItem("cenicola_catalog_scroll_y");
+        if (!lastProductId && !savedScroll) return;
 
-        const scrollToTarget = () => {
-          if (lastProductId) {
-            const el = document.getElementById(`product-card-${lastProductId}`);
-            if (el) {
-              el.scrollIntoView({ block: "center", behavior: "instant" });
-              return true;
-            }
-          }
-          if (savedScroll) {
-            const scrollY = parseInt(savedScroll, 10);
-            if (!isNaN(scrollY) && scrollY > 0) {
-              window.scrollTo({ top: scrollY, behavior: "instant" });
-              return true;
-            }
-          }
-          return false;
-        };
+        // Clear immediately so fresh visits to /catalogo always start at the top
+        sessionStorage.removeItem("cenicola_last_clicked_product_id");
+        sessionStorage.removeItem("cenicola_catalog_scroll_y");
 
-        const t1 = setTimeout(scrollToTarget, 30);
-        const t2 = setTimeout(scrollToTarget, 120);
-        const t3 = setTimeout(scrollToTarget, 300);
-        const t4 = setTimeout(scrollToTarget, 600);
-
-        return () => {
-          clearTimeout(t1);
-          clearTimeout(t2);
-          clearTimeout(t3);
-          clearTimeout(t4);
-        };
+        // Only restore scroll if the user had actually scrolled down before leaving /catalogo
+        const scrollY = savedScroll ? parseInt(savedScroll, 10) : 0;
+        if (!isNaN(scrollY) && scrollY > 120) {
+          const timer = setTimeout(() => {
+            window.scrollTo({ top: scrollY, behavior: "instant" });
+          }, 50);
+          return () => clearTimeout(timer);
+        }
       } catch {}
     }
   }, [loading, products.length]);

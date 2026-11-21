@@ -5,6 +5,8 @@ import SafeImage from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { Search, X, ArrowRight } from "lucide-react";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
+import { usePromo } from "@/components/promo/PromoContext";
+import { findPromoGroup, getGroupTierPrices } from "@/lib/promo/pricing";
 
 type SearchResultItem = {
   id: string;
@@ -23,6 +25,7 @@ type SearchDrawerProps = {
 };
 
 export default function SearchDrawer({ isOpen, onClose, onSearchSubmit }: SearchDrawerProps) {
+  const { promoState, paymentMethod } = usePromo();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResultItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -163,6 +166,20 @@ export default function SearchDrawer({ isOpen, onClose, onSearchSubmit }: Search
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
                   {results.map((item) => {
                     const photo = item.photos && item.photos[0] ? item.photos[0] : "";
+                    const promoGroup = promoState.discountsLive
+                      ? findPromoGroup(item.type, promoState)
+                      : null;
+                    const promoPrices = promoGroup
+                      ? getGroupTierPrices(promoGroup, paymentMethod)
+                      : null;
+                    const promoParts: string[] = [];
+                    if (promoPrices?.price3 !== null && promoPrices?.price3 !== undefined) {
+                      promoParts.push(`3+ $${promoPrices.price3.toFixed(2)}`);
+                    }
+                    if (promoPrices?.price6 !== null && promoPrices?.price6 !== undefined) {
+                      promoParts.push(`6+ $${promoPrices.price6.toFixed(2)}`);
+                    }
+
                     return (
                       <Link
                         key={item.id}
@@ -180,6 +197,17 @@ export default function SearchDrawer({ isOpen, onClose, onSearchSubmit }: Search
                             loading="lazy"
                             className="object-cover object-center group-hover:scale-105 transition-transform duration-500"
                           />
+                          {promoGroup && (
+                            <span
+                              className="absolute top-1.5 right-1.5 px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider rounded-xs pointer-events-none"
+                              style={{
+                                backgroundColor: "var(--promo-badge-bg)",
+                                color: "var(--promo-badge-fg)",
+                              }}
+                            >
+                              {promoState.badgeText}
+                            </span>
+                          )}
                         </div>
                         <span className="text-[9px] font-semibold tracking-widest text-slate-400 uppercase block line-clamp-1">
                           {item.type} {item.color && `· ${item.color}`}
@@ -190,6 +218,14 @@ export default function SearchDrawer({ isOpen, onClose, onSearchSubmit }: Search
                         <span className="text-xs font-bold text-black">
                           ${item.price_usd.toFixed(2)}
                         </span>
+                        {promoParts.length > 0 && (
+                          <span
+                            className="text-[9px] font-semibold leading-tight"
+                            style={{ color: "var(--promo-accent-text)" }}
+                          >
+                            {promoParts.join(" · ")}
+                          </span>
+                        )}
                       </Link>
                     );
                   })}

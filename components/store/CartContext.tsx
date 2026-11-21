@@ -122,6 +122,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data: CartValidationResponse = await res.json();
         setValidationResult(data);
+        // Backfill missing product_type for items stored in localStorage prior to promos
+        const typeMap = new Map<string, string>();
+        for (const item of data.items) {
+          if (item.product_type) {
+            typeMap.set(item.variant_id, item.product_type);
+          }
+        }
+        if (typeMap.size > 0) {
+          setCart((prev) => {
+            let changed = false;
+            const next = prev.map((c) => {
+              const resolvedType = typeMap.get(c.variant_id);
+              if (resolvedType && !c.product_type) {
+                changed = true;
+                return { ...c, product_type: resolvedType };
+              }
+              return c;
+            });
+            return changed ? next : prev;
+          });
+        }
         return data;
       }
     } catch (err) {

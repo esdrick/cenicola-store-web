@@ -17,6 +17,8 @@ export interface OrderSuccessData {
   totalUsd: number;
   totalVes?: number;
   bcvRate?: number;
+  promoSavings?: number;
+  promoCampaignName?: string;
   items: Array<{
     name: string;
     size?: string;
@@ -57,6 +59,8 @@ export default function OrderSuccessView({
     address,
     totalUsd,
     totalVes,
+    promoSavings,
+    promoCampaignName,
     items,
   } = orderData;
 
@@ -81,6 +85,19 @@ export default function OrderSuccessView({
         <div className="mt-3 inline-block font-mono text-xs font-bold text-black uppercase tracking-wider bg-neutral-100 px-3 py-1 border border-neutral-200">
           Nº de Pedido: #{orderNumber}
         </div>
+
+        {promoSavings && promoSavings > 0 && promoCampaignName ? (
+          <div
+            className="mt-3 inline-block text-xs font-bold uppercase tracking-wider px-4 py-1.5 rounded-xs border"
+            style={{
+              backgroundColor: "var(--promo-surface, #f0fdf4)",
+              borderColor: "var(--promo-border, #86efac)",
+              color: "var(--promo-accent-text, #166534)",
+            }}
+          >
+            Ahorraste ${promoSavings.toFixed(2)} con {promoCampaignName}
+          </div>
+        ) : null}
       </div>
 
       {/* Confirmation Message */}

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { WishlistProvider } from "@/components/store/WishlistContext";
 import { CartProvider } from "@/components/store/CartContext";
+import { PromoProvider } from "@/components/promo/PromoContext";
+import { getPublicPromoState } from "@/lib/promo/server";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -69,19 +71,23 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const promoState = await getPublicPromoState();
+
   return (
     <html lang="es" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`} suppressHydrationWarning>
-        <WishlistProvider>
-          <CartProvider>
-            {children}
-          </CartProvider>
-        </WishlistProvider>
+        <PromoProvider initialPromoState={promoState}>
+          <WishlistProvider>
+            <CartProvider>
+              {children}
+            </CartProvider>
+          </WishlistProvider>
+        </PromoProvider>
       </body>
     </html>
   );

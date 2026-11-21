@@ -6,6 +6,8 @@ import { useWishlist } from "./WishlistContext";
 import SafeImage from "@/components/ui/SafeImage";
 import { getColorHex, isLightColor } from "@/lib/colors";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
+import { usePromo } from "@/components/promo/PromoContext";
+import { findPromoGroup, getGroupTierPrices } from "@/lib/promo/pricing";
 
 type ProductCardProps = {
   id: string;
@@ -54,6 +56,18 @@ export default function ProductCard(props: ProductCardProps) {
     viewMode = "large",
     onQuickAdd,
   } = props;
+
+  const { promoState, paymentMethod } = usePromo();
+  const promoGroup = promoState.discountsLive ? findPromoGroup(type, promoState) : null;
+  const promoPrices = promoGroup ? getGroupTierPrices(promoGroup, paymentMethod) : null;
+  const hasPromoBadge = Boolean(promoGroup);
+  const promoLineText = (() => {
+    if (!promoPrices) return null;
+    const parts: string[] = [];
+    if (promoPrices.price3 !== null) parts.push(`3+ $${formatPrice(promoPrices.price3)} c/u`);
+    if (promoPrices.price6 !== null) parts.push(`6+ $${formatPrice(promoPrices.price6)} c/u`);
+    return parts.length > 0 ? parts.join(" · ") : null;
+  })();
 
   const mayorPriceUsd = (() => {
     if (props.price_mayor_usd && props.price_mayor_usd > 0) return props.price_mayor_usd;
@@ -118,6 +132,17 @@ export default function ProductCard(props: ProductCardProps) {
               loading="lazy"
               className="object-cover object-center group-hover:scale-105 transition-transform duration-300"
             />
+            {hasPromoBadge && (
+              <span
+                className="absolute top-0.5 right-0.5 px-1 py-0.2 text-[7px] font-bold uppercase tracking-wider rounded-xs pointer-events-none"
+                style={{
+                  backgroundColor: "var(--promo-badge-bg)",
+                  color: "var(--promo-badge-fg)",
+                }}
+              >
+                {promoState.badgeText}
+              </span>
+            )}
           </Link>
 
           {/* Title, Color Swatch & Sizes */}
@@ -186,7 +211,20 @@ export default function ProductCard(props: ProductCardProps) {
               </span>
             </div>
 
-            {mayorPriceUsd && mayorPriceUsd < price_usd && (
+            {promoLineText ? (
+              <div className="mt-0.5 flex flex-col items-end">
+                <span
+                  className="inline-block text-[8px] sm:text-[9.5px] uppercase tracking-wider px-1.5 py-0.5 border font-semibold whitespace-nowrap"
+                  style={{
+                    backgroundColor: "var(--promo-surface)",
+                    borderColor: "var(--promo-border)",
+                    color: "var(--promo-accent-text)",
+                  }}
+                >
+                  {promoLineText}
+                </span>
+              </div>
+            ) : mayorPriceUsd && mayorPriceUsd < price_usd ? (
               <div className="mt-0.5 flex flex-col items-end">
                 <span className="inline-block text-[8px] sm:text-[9.5px] uppercase tracking-wider text-black bg-slate-100 px-1.5 py-0.5 border border-slate-200 font-normal whitespace-nowrap">
                   ${formatPrice(mayorPriceUsd)} BCV MAYOR
@@ -195,7 +233,7 @@ export default function ProductCard(props: ProductCardProps) {
                   +6 pcs
                 </span>
               </div>
-            )}
+            ) : null}
           </div>
 
           <button
@@ -288,6 +326,20 @@ export default function ProductCard(props: ProductCardProps) {
             }`}
           >
             ÚLTIMAS UNIDADES
+          </span>
+        )}
+
+        {hasPromoBadge && (
+          <span
+            className={`absolute top-2 right-2 font-bold uppercase tracking-widest pointer-events-none z-10 rounded-xs ${
+              isCompact ? "text-[7px] px-1.5 py-0.5" : "text-[9px] px-2 py-0.5"
+            }`}
+            style={{
+              backgroundColor: "var(--promo-badge-bg)",
+              color: "var(--promo-badge-fg)",
+            }}
+          >
+            {promoState.badgeText}
           </span>
         )}
 
@@ -395,7 +447,22 @@ export default function ProductCard(props: ProductCardProps) {
             </span>
           </div>
 
-          {mayorPriceUsd && mayorPriceUsd < price_usd && (
+          {promoLineText ? (
+            <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
+              <span
+                className={`inline-block uppercase tracking-wider px-1.5 sm:px-2 py-0.5 border font-semibold whitespace-nowrap ${
+                  isCompact ? "text-[7.5px] sm:text-[8.5px]" : "text-[8.5px] sm:text-[10px]"
+                }`}
+                style={{
+                  backgroundColor: "var(--promo-surface)",
+                  borderColor: "var(--promo-border)",
+                  color: "var(--promo-accent-text)",
+                }}
+              >
+                {promoLineText}
+              </span>
+            </div>
+          ) : mayorPriceUsd && mayorPriceUsd < price_usd ? (
             <div className="pt-0.5 flex items-center gap-1.5 flex-wrap">
               <span className={`inline-block uppercase tracking-wider text-black bg-slate-100 px-1.5 sm:px-2 py-0.5 border border-slate-200 font-normal whitespace-nowrap ${isCompact ? "text-[7.5px] sm:text-[8.5px]" : "text-[8.5px] sm:text-[10px]"}`}>
                 ${formatPrice(mayorPriceUsd)} BCV MAYOR
@@ -404,7 +471,7 @@ export default function ProductCard(props: ProductCardProps) {
                 +6 piezas combinables
               </span>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </div>

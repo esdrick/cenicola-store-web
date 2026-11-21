@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ShoppingBag, Heart, Search, Menu, X, User } from "lucide-react";
+import { usePromo } from "@/components/promo/PromoContext";
 
 type StoreNavbarProps = {
   cartCount: number;
@@ -22,6 +23,8 @@ export default function StoreNavbar({
 }: StoreNavbarProps) {
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { promoState } = usePromo();
+  const showOffersLink = promoState.bannerVisible || promoState.discountsLive;
 
   useEffect(() => {
     setMounted(true);
@@ -75,6 +78,15 @@ export default function StoreNavbar({
             <Link href="/catalogo" className="hover:opacity-60 transition-opacity">
               VER TODO
             </Link>
+            {showOffersLink && (
+              <Link
+                href="/ofertas"
+                className="font-bold hover:opacity-75 transition-opacity"
+                style={{ color: "var(--promo-accent-text)" }}
+              >
+                OFERTAS
+              </Link>
+            )}
             <Link href="/catalogo?category=Mujer" className="hover:opacity-60 transition-opacity">
               MUJER
             </Link>
@@ -160,6 +172,16 @@ export default function StoreNavbar({
           <Link href="/catalogo" onClick={() => setMobileMenuOpen(false)} className="block py-1.5 hover:opacity-60 border-b border-slate-100">
             VER TODO
           </Link>
+          {showOffersLink && (
+            <Link
+              href="/ofertas"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block py-1.5 font-bold hover:opacity-75 border-b border-slate-100"
+              style={{ color: "var(--promo-accent-text)" }}
+            >
+              OFERTAS
+            </Link>
+          )}
           <Link href="/catalogo?category=Mujer" onClick={() => setMobileMenuOpen(false)} className="block py-1.5 hover:opacity-60 text-slate-700 border-b border-slate-100">
             MUJER
           </Link>

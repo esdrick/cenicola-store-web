@@ -14,6 +14,9 @@ import QuickAddModal, { type QuickAddProduct, type QuickAddProductVariant } from
 import { useWishlist } from "@/components/store/WishlistContext";
 import { useCart } from "@/components/store/CartContext";
 import ProductDetailSkeleton from "@/components/store/ProductDetailSkeleton";
+import PromoProductTierTable from "@/components/promo/PromoProductTierTable";
+import { usePromo } from "@/components/promo/PromoContext";
+import { findPromoGroup } from "@/lib/promo/pricing";
 import { ArrowLeft, AlertCircle, Bookmark, ShoppingBag, Tag } from "lucide-react";
 import { getColorHex, isLightColor } from "@/lib/colors";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
@@ -82,6 +85,7 @@ export default function ProductDetailClient() {
 
   const { cartCount, addToCart, isCartOpen, openCart, closeCart } = useCart();
   const { isInWishlist, toggleWishlist, wishlistCount } = useWishlist();
+  const { promoState } = usePromo();
 
   useEffect(() => {
     if (!productId) return;
@@ -155,6 +159,7 @@ export default function ProductDetailClient() {
     addToCart({
       variant_id: variant.id,
       product_id: quickAddTargetProduct.id,
+      product_type: quickAddTargetProduct.type,
       name: quickAddTargetProduct.name,
       size: variant.size,
       color: quickAddTargetProduct.color,
@@ -275,6 +280,17 @@ export default function ProductDetailClient() {
                 sizes="(max-width: 1024px) 100vw, 45vw"
                 className="object-cover object-center"
               />
+              {promoState.discountsLive && findPromoGroup(product.type, promoState) && (
+                <span
+                  className="absolute top-3 right-3 px-2.5 py-1 text-[10px] font-bold uppercase tracking-widest rounded-xs z-10"
+                  style={{
+                    backgroundColor: "var(--promo-badge-bg)",
+                    color: "var(--promo-badge-fg)",
+                  }}
+                >
+                  {promoState.badgeText}
+                </span>
+              )}
             </div>
           </div>
 
@@ -308,8 +324,8 @@ export default function ProductDetailClient() {
                 </span>
               </div>
 
-              {/* Sección 1: Descuento en Divisa */}
-              {hasDivisasDiscount && (
+              {/* Sección 1: Descuento en Divisa (solo cuando no hay promo activa en este producto) */}
+              {hasDivisasDiscount && !(promoState.discountsLive && findPromoGroup(product.type, promoState)) && (
                 <div className="mt-2.5">
                   <span className="inline-block text-[10px] uppercase tracking-wider text-black bg-slate-100 px-2 py-0.5 border border-slate-200 font-normal">
                     ${divisasPriceUsd.toFixed(2)} PAGANDO EN DIVISA
@@ -320,17 +336,30 @@ export default function ProductDetailClient() {
                 </div>
               )}
 
-              {/* Sección 2: Descuentos por Paquete y Al Mayor (Verde clarito) */}
-              <div className="mt-2.5">
-                <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-emerald-950 bg-emerald-50 px-2 py-0.5 border border-emerald-200/80 font-normal">
-                  <Tag className="w-3 h-3 text-emerald-700 stroke-[1.8] shrink-0" />
-                  <span>DESCUENTOS POR PAQUETE Y AL MAYOR</span>
-                </span>
+              {/* Escalera de precios promocional (oculto cuando no aplica) */}
+              <PromoProductTierTable
+                productType={product.type}
+                baseBcvPrice={bcvPriceUsd}
+                baseDivisaPrice={divisasPriceUsd}
+                bundleBcvPrice={selectedVariant?.price_bundle_usd}
+                bundleDivisaPrice={selectedVariant?.price_bundle_divisas_usd}
+                mayorBcvPrice={selectedVariant?.price_mayor_usd}
+                mayorDivisaPrice={selectedVariant?.price_mayor_divisas_usd}
+              />
 
-                <p className="mt-1 text-[9px] sm:text-[10px] text-slate-400 font-normal uppercase tracking-wider">
-                  Lleva a partir de 3 o más piezas combinables y consigue un descuento por paquete y al mayor
-                </p>
-              </div>
+              {/* Sección 2: Descuentos por Paquete y Al Mayor (solo cuando no hay promo activa en este producto) */}
+              {!(promoState.discountsLive && findPromoGroup(product.type, promoState)) && (
+                <div className="mt-2.5">
+                  <span className="inline-flex items-center gap-1 text-[10px] uppercase tracking-wider text-emerald-950 bg-emerald-50 px-2 py-0.5 border border-emerald-200/80 font-normal">
+                    <Tag className="w-3 h-3 text-emerald-700 stroke-[1.8] shrink-0" />
+                    <span>DESCUENTOS POR PAQUETE Y AL MAYOR</span>
+                  </span>
+
+                  <p className="mt-1 text-[9px] sm:text-[10px] text-slate-400 font-normal uppercase tracking-wider">
+                    Lleva a partir de 3 o más piezas combinables y consigue un descuento por paquete y al mayor
+                  </p>
+                </div>
+              )}
             </div>
 
             {/* Color Selector */}

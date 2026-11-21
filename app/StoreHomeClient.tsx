@@ -11,6 +11,7 @@ import CartDrawer from "@/components/store/CartDrawer";
 import WishlistDrawer from "@/components/store/WishlistDrawer";
 import SearchDrawer from "@/components/store/SearchDrawer";
 import QuickAddModal, { type QuickAddProduct, type QuickAddProductVariant } from "@/components/store/QuickAddModal";
+import PromoHeroBlock from "@/components/promo/PromoHeroBlock";
 import { useWishlist } from "@/components/store/WishlistContext";
 import { useCart } from "@/components/store/CartContext";
 import { ArrowRight, ShoppingBag } from "lucide-react";
@@ -56,6 +57,7 @@ export default function StoreHomeClient() {
     addToCart({
       variant_id: variant.id,
       product_id: quickAddTargetProduct.id,
+      product_type: quickAddTargetProduct.type,
       name: quickAddTargetProduct.name,
       size: variant.size,
       color: quickAddTargetProduct.color,
@@ -133,6 +135,8 @@ export default function StoreHomeClient() {
       />
 
       <main className="flex-1">
+        <PromoHeroBlock />
+
         {/* Hero Banner: Logo Gigante en la Esquina Superior Derecha, Texto Pegado a la Izquierda */}
         <section className="relative h-[80vh] sm:h-[85vh] bg-black text-white flex items-end justify-start overflow-hidden border-b border-slate-900">
           

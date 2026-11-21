@@ -3,9 +3,11 @@
 import { useState, useEffect } from "react";
 import SafeImage from "@/components/ui/SafeImage";
 import { X, Minus, Plus, ShoppingBag, ArrowRight, Check, ShoppingCart } from "lucide-react";
-import { getVolumeTierInfo } from "@/lib/whatsapp";
 import { getColorHex } from "@/lib/colors";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
+import { usePromo } from "@/components/promo/PromoContext";
+import { useCart } from "@/components/store/CartContext";
+import { calculateCart, findPromoGroup } from "@/lib/promo/pricing";
 
 export type QuickAddProductVariant = {
   id: string;
@@ -53,6 +55,8 @@ export default function QuickAddModal({
   onGoToCheckout,
   cartTotalCount = 0,
 }: QuickAddModalProps) {
+  const { promoState, paymentMethod } = usePromo();
+  const { cart } = useCart();
   const [selectedVariant, setSelectedVariant] = useState<QuickAddProductVariant | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
   const [isAdded, setIsAdded] = useState<boolean>(false);
@@ -72,26 +76,64 @@ export default function QuickAddModal({
   const mainPhoto = product.photos && product.photos[0] ? product.photos[0] : "";
   const hexBg = getColorHex(product.color);
 
-  const basePriceUsd = selectedVariant?.price_usd ?? product.price_usd;
+  const baseBcvUsd = selectedVariant?.price_usd ?? product.price_usd;
+  const baseDivisaUsd =
+    selectedVariant?.price_divisas_usd ?? product.price_divisas_usd ?? baseBcvUsd;
+  const basePriceUsd = paymentMethod === "divisa" && baseDivisaUsd > 0 ? baseDivisaUsd : baseBcvUsd;
 
-  // Option 1: Calculate volume pricing based on global cart total (existing items + quantity being added)
   const itemQuantity = quantity;
-  const projectedTotalItems = cartTotalCount + itemQuantity;
-  const dummyVolumeItem = {
-    variant_id: selectedVariant?.id || "",
-    product_id: product.id,
-    name: product.name,
-    size: selectedVariant?.size || "",
-    color: product.color,
+  const projectedTotalItems = isAdded ? cartTotalCount : cartTotalCount + itemQuantity;
+
+  // Use calculateCart (single source of truth) on existing cart + projected item
+  const existingCartInputs = cart.map((c) => ({
+    variantId: c.variant_id,
+    productId: c.product_id,
+    productType: c.product_type,
+    quantity: c.quantity,
+    priceBcv: c.price_usd,
+    priceDivisa: c.price_divisas_usd,
+    priceBundleBcv: c.price_bundle_usd,
+    priceBundleDivisa: c.price_bundle_divisas_usd,
+    priceMayorBcv: c.price_mayor_usd,
+    priceMayorDivisa: c.price_mayor_divisas_usd,
+  }));
+
+  const projectedItemInput = {
+    variantId: selectedVariant?.id || "__projected__",
+    productId: product.id,
+    productType: product.type,
     quantity: itemQuantity,
-    price_usd: basePriceUsd,
-    price_bundle_usd: selectedVariant?.price_bundle_usd,
-    price_mayor_usd: selectedVariant?.price_mayor_usd,
+    priceBcv: baseBcvUsd,
+    priceDivisa: baseDivisaUsd,
+    priceBundleBcv: selectedVariant?.price_bundle_usd,
+    priceBundleDivisa: selectedVariant?.price_bundle_divisas_usd,
+    priceMayorBcv: selectedVariant?.price_mayor_usd,
+    priceMayorDivisa: selectedVariant?.price_mayor_divisas_usd,
   };
 
-  const volumeInfo = getVolumeTierInfo(itemQuantity, dummyVolumeItem, projectedTotalItems);
-  const unitPrice = volumeInfo.effectiveUnitPrice;
-  const subtotalUsd = unitPrice * itemQuantity;
+  // When already added, cart already contains the added quantity; otherwise append projected item
+  const calcInputs = isAdded
+    ? existingCartInputs.length > 0
+      ? existingCartInputs
+      : [projectedItemInput]
+    : [...existingCartInputs, projectedItemInput];
+
+  const pricingResult = calculateCart(calcInputs, promoState, paymentMethod);
+  const matchedLine = isAdded
+    ? pricingResult.items.find((l) => l.variantId === projectedItemInput.variantId) ??
+      pricingResult.items[pricingResult.items.length - 1]
+    : pricingResult.items[pricingResult.items.length - 1];
+
+  const promoGroup = promoState.discountsLive ? findPromoGroup(product.type, promoState) : null;
+  const promoGroupSummary = promoGroup
+    ? pricingResult.groupSummaries.find((g) => g.groupId === promoGroup.id) ?? null
+    : null;
+
+  const unitPrice = matchedLine ? matchedLine.finalUnitPrice : basePriceUsd;
+  const subtotalUsd = parseFloat((unitPrice * itemQuantity).toFixed(2));
+  const hasPromoPrice = Boolean(matchedLine?.hasPromo);
+  const legacyTierLabel =
+    projectedTotalItems >= 6 ? "Mayor" : projectedTotalItems >= 3 ? "Paquete" : undefined;
 
   const handleConfirmAdd = () => {
     if (!selectedVariant || selectedVariant.stock_online <= 0) return;
@@ -184,7 +226,10 @@ export default function QuickAddModal({
                 </div>
 
                 <div className="flex items-baseline gap-2">
-                  <span className="font-bold text-sm text-black tracking-tight">
+                  <span
+                    className="font-bold text-sm tracking-tight"
+                    style={hasPromoPrice ? { color: "var(--promo-accent-text)" } : { color: "#000000" }}
+                  >
                     ${unitPrice.toFixed(2)}
                   </span>
                   {unitPrice < basePriceUsd && (
@@ -192,74 +237,125 @@ export default function QuickAddModal({
                       ${basePriceUsd.toFixed(2)}
                     </span>
                   )}
-                  {volumeInfo.badgeLabel && (
-                    <span className="text-[9px] font-semibold bg-black text-white px-1.5 py-0.2 rounded-none uppercase tracking-wider">
-                      {volumeInfo.tier}
+                  {hasPromoPrice ? (
+                    <span
+                      className="text-[9px] font-semibold px-1.5 py-0.2 rounded-none uppercase tracking-wider"
+                      style={{
+                        backgroundColor: "var(--promo-badge-bg)",
+                        color: "var(--promo-badge-fg)",
+                      }}
+                    >
+                      {promoState.badgeText} {matchedLine?.promoTier}+
                     </span>
-                  )}
+                  ) : legacyTierLabel ? (
+                    <span className="text-[9px] font-semibold bg-black text-white px-1.5 py-0.2 rounded-none uppercase tracking-wider">
+                      {legacyTierLabel}
+                    </span>
+                  ) : null}
                 </div>
               </div>
             </div>
 
-            {/* Volume Tier Incentive Progress Banner */}
-            <div className="bg-slate-100 border border-slate-200 p-2.5 rounded-none text-[10px] text-slate-600 font-normal space-y-1">
-              {projectedTotalItems < 3 && (
-                <div className="flex justify-between items-center">
-                  <span>
-                    {cartTotalCount > 0 ? (
-                      <>
-                        Tienes <strong className="text-black font-semibold">{cartTotalCount}</strong> en carrito + <strong className="text-black font-semibold">{itemQuantity}</strong> nueva ({projectedTotalItems} total) · Agrega <strong className="text-black font-semibold">{3 - projectedTotalItems}</strong> más para <strong>Precio Paquete</strong>
-                      </>
-                    ) : (
-                      <>
-                        Agrega <strong className="text-black font-semibold">{3 - projectedTotalItems}</strong> {3 - projectedTotalItems === 1 ? "prenda más" : "prendas más"} para activar <strong>Precio Paquete</strong>
-                      </>
-                    )}
-                  </span>
-                  <span className="text-[9px] bg-white px-1.5 py-0.5 border border-slate-300 font-bold uppercase shrink-0 ml-2 rounded-none">
-                    Detal
-                  </span>
-                </div>
-              )}
+            {/* Volume / Promo Tier Incentive Progress Banner */}
+            {promoGroup && promoGroupSummary ? (
+              <div
+                className="border p-2.5 rounded-none text-[10px] font-normal flex justify-between items-center gap-2"
+                style={{
+                  backgroundColor: "var(--promo-surface)",
+                  borderColor: "var(--promo-border)",
+                  color: "var(--promo-accent-text)",
+                }}
+              >
+                <span className="font-medium">
+                  {promoGroupSummary.nextTier !== null && promoGroupSummary.remainingForNextTier > 0 ? (
+                    <>
+                      Llevas <strong>{promoGroupSummary.totalQuantity}</strong>{" "}
+                      {promoGroupSummary.totalQuantity === 1 ? "pieza" : "piezas"} · Agrega{" "}
+                      <strong>{promoGroupSummary.remainingForNextTier}</strong> más para el precio de{" "}
+                      <strong>
+                        {promoGroupSummary.nextTier}+
+                        {promoGroupSummary.nextTierPrice !== null
+                          ? ` ($${promoGroupSummary.nextTierPrice.toFixed(2)} c/u)`
+                          : ""}
+                      </strong>
+                    </>
+                  ) : (
+                    <>
+                      ✓ <strong>¡Descuento {promoState.badgeText} activo!</strong> (
+                      {promoGroupSummary.totalQuantity} piezas · ${unitPrice.toFixed(2)} c/u)
+                    </>
+                  )}
+                </span>
+                <span
+                  className="text-[9px] px-1.5 py-0.5 font-bold uppercase shrink-0 rounded-none"
+                  style={{
+                    backgroundColor: "var(--promo-badge-bg)",
+                    color: "var(--promo-badge-fg)",
+                  }}
+                >
+                  {promoGroupSummary.activeTier ? `${promoGroupSummary.activeTier}+` : promoState.badgeText}
+                </span>
+              </div>
+            ) : (
+              <div className="bg-slate-100 border border-slate-200 p-2.5 rounded-none text-[10px] text-slate-600 font-normal space-y-1">
+                {projectedTotalItems < 3 && (
+                  <div className="flex justify-between items-center">
+                    <span>
+                      {cartTotalCount > 0 && !isAdded ? (
+                        <>
+                          Tienes <strong className="text-black font-semibold">{cartTotalCount}</strong> en carrito + <strong className="text-black font-semibold">{itemQuantity}</strong> nueva ({projectedTotalItems} total) · Agrega <strong className="text-black font-semibold">{3 - projectedTotalItems}</strong> más para <strong>Precio Paquete</strong>
+                        </>
+                      ) : (
+                        <>
+                          Agrega <strong className="text-black font-semibold">{3 - projectedTotalItems}</strong> {3 - projectedTotalItems === 1 ? "prenda más" : "prendas más"} para activar <strong>Precio Paquete</strong>
+                        </>
+                      )}
+                    </span>
+                    <span className="text-[9px] bg-white px-1.5 py-0.5 border border-slate-300 font-bold uppercase shrink-0 ml-2 rounded-none">
+                      Detal
+                    </span>
+                  </div>
+                )}
 
-              {projectedTotalItems >= 3 && projectedTotalItems < 6 && (
-                <div className="flex justify-between items-center text-emerald-700 font-medium">
-                  <span>
-                    {cartTotalCount > 0 ? (
-                      <>
-                        ✓ <strong>¡Precio Paquete activo!</strong> ({cartTotalCount} en carrito + {itemQuantity} nueva = {projectedTotalItems} total) · ¡Agrega <strong className="text-black font-semibold">{6 - projectedTotalItems}</strong> más para <strong>Mayor</strong>!
-                      </>
-                    ) : (
-                      <>
-                        ✓ <strong>¡Precio Paquete activo!</strong> · ¡Agrega <strong className="text-black font-semibold">{6 - projectedTotalItems}</strong> más para <strong>Mayor</strong>!
-                      </>
-                    )}
-                  </span>
-                  <span className="text-[9px] bg-emerald-600 text-white px-1.5 py-0.5 font-bold uppercase shrink-0 ml-2 rounded-none">
-                    Paquete
-                  </span>
-                </div>
-              )}
+                {projectedTotalItems >= 3 && projectedTotalItems < 6 && (
+                  <div className="flex justify-between items-center text-emerald-700 font-medium">
+                    <span>
+                      {cartTotalCount > 0 && !isAdded ? (
+                        <>
+                          ✓ <strong>¡Precio Paquete activo!</strong> ({cartTotalCount} en carrito + {itemQuantity} nueva = {projectedTotalItems} total) · ¡Agrega <strong className="text-black font-semibold">{6 - projectedTotalItems}</strong> más para <strong>Mayor</strong>!
+                        </>
+                      ) : (
+                        <>
+                          ✓ <strong>¡Precio Paquete activo!</strong> · ¡Agrega <strong className="text-black font-semibold">{6 - projectedTotalItems}</strong> más para <strong>Mayor</strong>!
+                        </>
+                      )}
+                    </span>
+                    <span className="text-[9px] bg-emerald-600 text-white px-1.5 py-0.5 font-bold uppercase shrink-0 ml-2 rounded-none">
+                      Paquete
+                    </span>
+                  </div>
+                )}
 
-              {projectedTotalItems >= 6 && (
-                <div className="flex justify-between items-center text-emerald-800 font-semibold">
-                  <span>
-                    {cartTotalCount > 0 ? (
-                      <>
-                        ★ <strong>¡Precio al Mayor activo!</strong> ({cartTotalCount} en carrito + {itemQuantity} nueva = {projectedTotalItems} prendas en total)
-                      </>
-                    ) : (
-                      <>
-                        ★ <strong>¡Precio al Mayor activo!</strong> (6+ prendas seleccionadas)
-                      </>
-                    )}
-                  </span>
-                  <span className="text-[9px] bg-black text-white px-1.5 py-0.5 font-bold uppercase shrink-0 ml-2 rounded-none">
-                    Mayor
-                  </span>
-                </div>
-              )}
-            </div>
+                {projectedTotalItems >= 6 && (
+                  <div className="flex justify-between items-center text-emerald-800 font-semibold">
+                    <span>
+                      {cartTotalCount > 0 && !isAdded ? (
+                        <>
+                          ★ <strong>¡Precio al Mayor activo!</strong> ({cartTotalCount} en carrito + {itemQuantity} nueva = {projectedTotalItems} prendas en total)
+                        </>
+                      ) : (
+                        <>
+                          ★ <strong>¡Precio al Mayor activo!</strong> (6+ prendas seleccionadas)
+                        </>
+                      )}
+                    </span>
+                    <span className="text-[9px] bg-black text-white px-1.5 py-0.5 font-bold uppercase shrink-0 ml-2 rounded-none">
+                      Mayor
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Size Selector */}
             {!isAdded && (

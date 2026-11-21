@@ -123,6 +123,8 @@ export async function sendOrderCreatedEmail({
   address,
   paymentMethod,
   trackingUrl,
+  promoSavings,
+  promoCampaignName,
 }: {
   to: string;
   customerName: string;
@@ -133,6 +135,8 @@ export async function sendOrderCreatedEmail({
   address?: string;
   paymentMethod?: string;
   trackingUrl?: string;
+  promoSavings?: number;
+  promoCampaignName?: string;
 }) {
   const isPickup = shippingCompany?.toLowerCase().includes("retiro en tienda");
   const isCash = paymentMethod?.toLowerCase().includes("efectivo");
@@ -148,6 +152,11 @@ export async function sendOrderCreatedEmail({
         <div style="${CONTENT_STYLES}">
           <h2 style="margin:0 0 12px; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #000000;">¡GRACIAS POR TU COMPRA, ${customerName.toUpperCase()}!</h2>
           <p style="margin: 0 0 20px; color: #444444;">Hemos recibido tu pedido <strong style="color:#000000; font-family: monospace;">#${orderNumber}</strong> exitosamente.</p>
+          ${
+            promoSavings && promoSavings > 0 && promoCampaignName
+              ? `<p style="margin: 0 0 20px; padding: 12px 16px; background: #f0fdf4; border: 1px solid #86efac; color: #166534; font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;">Ahorraste $${promoSavings.toFixed(2)} con ${promoCampaignName}</p>`
+              : ""
+          }
           
           <div style="border: 1px solid #e5e5e5; padding: 20px; margin: 24px 0;">
             <p style="margin: 0 0 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 2px; border-bottom: 1px solid #f0f0f0; padding-bottom: 8px; color: #000000;">RESUMEN DE TU PEDIDO</p>

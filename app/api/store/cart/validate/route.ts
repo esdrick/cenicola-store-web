@@ -8,6 +8,7 @@ export type CartItemStockCheck = {
   is_active: boolean;
   status: "available" | "insufficient_stock" | "out_of_stock" | "inactive" | "not_found";
   name?: string;
+  product_type?: string;
   size?: string;
   color?: string | null;
   photo?: string | null;
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest) {
           select: {
             id: true,
             name: true,
+            type: true,
             color: true,
             photos: true,
             is_active: true,
@@ -105,6 +107,7 @@ export async function POST(request: NextRequest) {
         is_active: isItemActive,
         status,
         name: variant.product?.name,
+        product_type: variant.product?.type,
         size: variant.size,
         color: variant.product?.color,
         photo,

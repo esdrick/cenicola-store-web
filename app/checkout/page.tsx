@@ -26,10 +26,13 @@ import {
   Truck,
   Store,
   ExternalLink,
+  Tag,
 } from "lucide-react";
-import { getVolumeTierInfo, getWhatsAppUrl, isDivisasPaymentMethod } from "@/lib/whatsapp";
+import { getWhatsAppUrl, isDivisasPaymentMethod } from "@/lib/whatsapp";
 import { STORE_OFFICES, PICKUP_ESTIMATED_TIME, type StoreOfficeKey } from "@/lib/store-locations";
 import { useCart } from "@/components/store/CartContext";
+import { usePromo } from "@/components/promo/PromoContext";
+import { calculateCart, roundUpUsdTotal } from "@/lib/promo/pricing";
 
 interface BankAccountInfo {
   id: string;
@@ -60,8 +63,10 @@ export default function CheckoutPage() {
     getItemStockStatus,
     validateStock,
   } = useCart();
+  const { promoState, setPromoState, setPaymentMethod } = usePromo();
   const [bcvRate, setBcvRate] = useState<number>(1);
   const [searchDrawerOpen, setSearchDrawerOpen] = useState(false);
+  const [priceMismatchWarning, setPriceMismatchWarning] = useState("");
 
   // Auth State
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -533,38 +538,17 @@ export default function CheckoutPage() {
 
   // Determine if selected payment method uses Divisas discount
   const isDivisasPayment = isDivisasPaymentMethod(selectedPaymentType);
+  const promoPaymentMethod = isDivisasPayment ? "divisa" : "bcv";
+
+  // Sync checkout payment method selection with global promo paymentMethod preference
+  useEffect(() => {
+    setPaymentMethod(promoPaymentMethod);
+  }, [promoPaymentMethod, setPaymentMethod]);
 
   const totalCartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  // Compute cart with Payment Method (BCV vs Divisa) & Volume Tier Pricing (Sum of all items in cart)
-  const cartWithTiers = cart.map((item) => {
-    const activeBasePrice = isDivisasPayment
-      ? item.price_divisas_usd && item.price_divisas_usd > 0
-        ? item.price_divisas_usd
-        : item.price_usd
-      : item.price_usd;
-
-    const tierInfo = getVolumeTierInfo(
-      item.quantity,
-      {
-        variant_id: item.variant_id,
-        product_id: item.product_id,
-        name: item.name,
-        size: item.size,
-        color: item.color,
-        quantity: item.quantity,
-        price_usd: activeBasePrice,
-        price_bundle_usd: isDivisasPayment && item.price_bundle_divisas_usd
-          ? item.price_bundle_divisas_usd
-          : item.price_bundle_usd,
-        price_mayor_usd: isDivisasPayment && item.price_mayor_divisas_usd
-          ? item.price_mayor_divisas_usd
-          : item.price_mayor_usd,
-      },
-      totalCartCount
-    );
-
-    const subtotalUsd = tierInfo.effectiveUnitPrice * item.quantity;
+  // Determine stock status per item first
+  const cartWithStock = cart.map((item) => {
     const stockStatus = getItemStockStatus(item.variant_id);
     const isOutOfStock =
       stockStatus?.status === "out_of_stock" ||
@@ -574,12 +558,57 @@ export default function CheckoutPage() {
     const isInsufficientStock =
       stockStatus?.status === "insufficient_stock" ||
       (stockStatus && !isOutOfStock ? item.quantity > stockStatus.available_stock : false);
+    return { item, stockStatus, isOutOfStock, isInsufficientStock };
+  });
+
+  const inStockEntries = cartWithStock.filter((x) => !x.isOutOfStock);
+
+  // Compute cart pricing via single source of truth engine (calculateCart)
+  const pricingResult = calculateCart(
+    inStockEntries.map(({ item }) => ({
+      variantId: item.variant_id,
+      productId: item.product_id,
+      productType: item.product_type,
+      quantity: item.quantity,
+      priceBcv: item.price_usd,
+      priceDivisa: item.price_divisas_usd,
+      priceBundleBcv: item.price_bundle_usd,
+      priceBundleDivisa: item.price_bundle_divisas_usd,
+      priceMayorBcv: item.price_mayor_usd,
+      priceMayorDivisa: item.price_mayor_divisas_usd,
+    })),
+    promoState,
+    promoPaymentMethod
+  );
+
+  const calcLineByVariant = new Map(pricingResult.items.map((l) => [l.variantId, l]));
+
+  const cartWithTiers = cartWithStock.map(({ item, stockStatus, isOutOfStock, isInsufficientStock }) => {
+    const calcLine = calcLineByVariant.get(item.variant_id);
+    const fallbackUnit =
+      isDivisasPayment && item.price_divisas_usd && item.price_divisas_usd > 0
+        ? item.price_divisas_usd
+        : item.price_usd;
+    const originalUnitPrice = calcLine ? calcLine.originalUnitPrice : fallbackUnit;
+    const effectiveUnitPrice = calcLine ? calcLine.finalUnitPrice : fallbackUnit;
+    const originalSubtotalUsd = calcLine ? calcLine.originalSubtotal : originalUnitPrice * item.quantity;
+    const subtotalUsd = calcLine ? calcLine.finalSubtotal : effectiveUnitPrice * item.quantity;
+    const legacyTier: "detal" | "paquete" | "docena" =
+      totalCartCount >= 6 ? "docena" : totalCartCount >= 3 ? "paquete" : "detal";
 
     return {
       ...item,
-      tierInfo,
-      effectiveUnitPrice: tierInfo.effectiveUnitPrice,
+      originalUnitPrice,
+      effectiveUnitPrice,
+      originalSubtotalUsd,
       subtotalUsd,
+      hasPromo: Boolean(calcLine?.hasPromo),
+      promoGroupName: calcLine?.promoGroupName ?? null,
+      promoTier: calcLine?.promoTier ?? null,
+      tierInfo: {
+        tier: legacyTier,
+        badgeLabel: legacyTier === "docena" ? "Mayor" : legacyTier === "paquete" ? "Paquete" : undefined,
+      },
       stockStatus,
       isOutOfStock,
       isInsufficientStock,
@@ -587,17 +616,18 @@ export default function CheckoutPage() {
   });
 
   const validCartItems = cartWithTiers.filter((i) => !i.isOutOfStock);
-  const rawTotalUsd = validCartItems.reduce((sum, i) => sum + i.subtotalUsd, 0);
-  const totalUsd = Math.ceil(rawTotalUsd);
+  const totalUsd = roundUpUsdTotal(pricingResult.total);
   const totalVes = totalUsd * bcvRate;
+  const promoSavings = pricingResult.totalSavings;
+  const promoCampaignName = promoSavings > 0 ? promoState.campaignName || promoState.badgeText : undefined;
 
-  // Breakdown metrics for customer transparency (Adjusted so Subtotal - Discounts = Total)
+  // Breakdown metrics for customer transparency (matches HEAD line 605)
   const totalRegularBcvUsd = validCartItems.reduce((sum, i) => sum + i.price_usd * i.quantity, 0);
   const totalDivisasDiscountUsd = isDivisasPayment
     ? validCartItems.reduce((sum, i) => {
         const divPrice =
           i.price_divisas_usd && i.price_divisas_usd > 0 ? i.price_divisas_usd : i.price_usd;
-        return sum + (i.price_usd - divPrice) * i.quantity;
+        return sum + Math.max(0, i.price_usd - divPrice) * i.quantity;
       }, 0)
     : 0;
   const totalVolumeDiscountUsd = Math.max(
@@ -620,6 +650,11 @@ export default function CheckoutPage() {
   // Direct Web Checkout Submit
   const handleDirectWebCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (promoState.isPreview) {
+      setOrderError("No disponible en vista previa.");
+      return;
+    }
+
     if (!isAuthenticated) {
       setOrderError("Por favor inicia sesión o regístrate para completar tu pedido.");
       return;
@@ -677,6 +712,7 @@ export default function CheckoutPage() {
 
     setIsSubmittingOrder(true);
     setOrderError("");
+    setPriceMismatchWarning("");
 
     const effectiveRef = isCashPayment
       ? "EFECTIVO EN TIENDA"
@@ -698,13 +734,14 @@ export default function CheckoutPage() {
           address: effectiveAddress,
           shipping_company: finalShippingAgency,
           notes,
+          expected_total: totalUsd,
           payment: {
             payment_type: selectedPaymentType,
             reference: reference.trim(),
             zelle_holder: isZellePayment ? zelleHolderName.trim() : undefined,
             payment_photo: paymentPhoto,
           },
-          items: cartWithTiers.map((i) => ({
+          items: validCartItems.map((i) => ({
             variant_id: i.variant_id,
             quantity: i.quantity,
             price_usd: i.effectiveUnitPrice,
@@ -715,6 +752,20 @@ export default function CheckoutPage() {
       });
 
       const data = await res.json();
+      if (res.status === 409 && data.code === "PRICE_MISMATCH") {
+        if (data.promo_state) {
+          setPromoState(data.promo_state);
+        }
+        setPriceMismatchWarning(
+          data.error ||
+            "La promoción terminó o cambió. Actualizamos tus precios: revisa el total antes de confirmar"
+        );
+        if (typeof window !== "undefined") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return;
+      }
+
       if (!res.ok) throw new Error(data.error || "No se pudo procesar la orden.");
 
       setCompletedOrderData({
@@ -725,10 +776,12 @@ export default function CheckoutPage() {
         reference: effectiveRef,
         shippingCompany: finalShippingAgency,
         address: effectiveAddress,
-        totalUsd: totalUsd,
-        totalVes: isDivisasPayment ? undefined : totalVes,
+        totalUsd: data.total_usd ?? totalUsd,
+        totalVes: isDivisasPayment ? undefined : (data.total_usd ?? totalUsd) * bcvRate,
         bcvRate: bcvRate,
-        items: cartWithTiers.map((i) => ({
+        promoSavings: data.promo_savings ?? promoSavings,
+        promoCampaignName: data.promo_campaign_name ?? promoCampaignName,
+        items: validCartItems.map((i) => ({
           name: i.name,
           size: i.size,
           color: i.color,
@@ -753,6 +806,8 @@ export default function CheckoutPage() {
 
   // WhatsApp Order Submission
   const handleSendWhatsApp = () => {
+    if (promoState.isPreview) return;
+
     if (hasOutOfStock || hasInsufficientStock) {
       setStockModalOpen(true);
       return;
@@ -793,7 +848,7 @@ export default function CheckoutPage() {
       reference: effectiveRef,
       notes,
       bcvRate,
-      items: cartWithTiers.map((i) => ({
+      items: validCartItems.map((i) => ({
         variant_id: i.variant_id,
         product_name: i.name,
         size: i.size,
@@ -805,6 +860,8 @@ export default function CheckoutPage() {
       })),
       totalUsd,
       totalVes,
+      promoSavings,
+      promoCampaignName,
     };
 
     const waUrl = getWhatsAppUrl(payload, "584128373528");
@@ -878,27 +935,87 @@ export default function CheckoutPage() {
               </button>
             </div>
 
-            {/* Global Volume Tier Status Banner in Checkout */}
-            {cart.length > 0 && !hasOutOfStock && (
-              <div className="bg-slate-50 border border-slate-200 p-3 text-xs text-black flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold uppercase tracking-wider text-[11px] text-black">
-                    {totalCartCount >= 6
-                      ? "🔥 Descuento al Mayor Aplicado"
-                      : totalCartCount >= 3
-                      ? "✨ Descuento por Paquete Aplicado"
-                      : "ℹ️ Precios Detal"}
-                  </span>
-                </div>
-                <span className="text-[10px] text-slate-500 uppercase tracking-wider">
-                  {totalCartCount < 3
-                    ? `Agrega ${3 - totalCartCount} prenda(s) más para activar Precio Paquete`
-                    : totalCartCount < 6
-                    ? `Agrega ${6 - totalCartCount} prenda(s) más para activar Precio al Mayor`
-                    : "Precios de mayor aplicados en todas tus prendas"}
-                </span>
+            {/* Price Mismatch Warning Banner (Promo ended or changed mid-checkout) */}
+            {priceMismatchWarning && (
+              <div
+                role="alert"
+                className="p-4 bg-amber-50 border border-amber-300 text-amber-950 text-xs rounded-xs flex items-start gap-2.5"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <p className="font-semibold leading-relaxed">{priceMismatchWarning}</p>
               </div>
             )}
+
+            {/* Single Volume/Promo Progress Bar in Checkout (based on totalCartCount) */}
+            {cart.length > 0 && !hasOutOfStock && (() => {
+              const hasPromoItems = promoState.discountsLive && pricingResult.groupSummaries.length > 0;
+              const targetQty = totalCartCount < 3 ? 3 : 6;
+              const progressPct = Math.min(100, Math.round((totalCartCount / targetQty) * 100));
+
+              if (hasPromoItems) {
+                return (
+                  <div
+                    className="p-3.5 border rounded-xs space-y-1.5"
+                    style={{
+                      backgroundColor: "var(--promo-surface)",
+                      borderColor: "var(--promo-border)",
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <span
+                        className="font-bold uppercase tracking-wider"
+                        style={{ color: "var(--promo-accent-text)" }}
+                      >
+                        {promoState.badgeText} ({totalCartCount}{" "}
+                        {totalCartCount === 1 ? "pieza" : "piezas"})
+                      </span>
+                      <span
+                        className="font-semibold"
+                        style={{ color: "var(--promo-accent-text)" }}
+                      >
+                        {totalCartCount < 3
+                          ? `Agrega ${3 - totalCartCount} ${
+                              3 - totalCartCount === 1 ? "prenda más" : "prendas más"
+                            } para precio Paquete / 3+`
+                          : totalCartCount < 6
+                          ? `Paquete 3+ activo · Agrega ${6 - totalCartCount} más para Mayor 6+`
+                          : "¡Precio al Mayor 6+ desbloqueado!"}
+                      </span>
+                    </div>
+                    <div className="w-full h-1.5 bg-black/10 rounded-full overflow-hidden">
+                      <div
+                        className="h-full transition-all duration-200 rounded-full"
+                        style={{
+                          width: `${progressPct}%`,
+                          backgroundColor: "var(--promo-accent-text)",
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="bg-slate-50 border border-slate-200 p-3 text-xs text-black flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold uppercase tracking-wider text-[11px] text-black">
+                      {totalCartCount >= 6
+                        ? "🔥 Descuento al Mayor Aplicado"
+                        : totalCartCount >= 3
+                        ? "✨ Descuento por Paquete Aplicado"
+                        : "ℹ️ Precios Detal"}
+                    </span>
+                  </div>
+                  <span className="text-[10px] text-slate-500 uppercase tracking-wider">
+                    {totalCartCount < 3
+                      ? `Agrega ${3 - totalCartCount} prenda(s) más para activar Precio Paquete`
+                      : totalCartCount < 6
+                      ? `Agrega ${6 - totalCartCount} prenda(s) más para activar Precio al Mayor`
+                      : "Precios de mayor aplicados en todas tus prendas"}
+                  </span>
+                </div>
+              );
+            })()}
 
             {/* Stock Issue Alert Banners */}
             {hasOutOfStock && (
@@ -1006,16 +1123,44 @@ export default function CheckoutPage() {
                           <div className="text-[10px] text-slate-600 font-normal flex items-center gap-1.5 flex-wrap">
                             <span>Cantidad: <strong className="text-black">{item.quantity}</strong></span>
                             <span>x</span>
-                            <span className="font-bold text-black">${item.effectiveUnitPrice.toFixed(2)} c/u</span>
-                            {item.effectiveUnitPrice < item.price_usd && (
-                              <span className="text-slate-400 line-through text-[9px]">
-                                ${item.price_usd.toFixed(2)}
-                              </span>
-                            )}
-                            {item.tierInfo.tier !== "detal" && (
-                              <span className="text-[9px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 uppercase tracking-wider rounded-xs">
-                                {item.tierInfo.badgeLabel}
-                              </span>
+                            <span
+                              key={`co-unit-${item.variant_id}-${item.effectiveUnitPrice}-${promoPaymentMethod}`}
+                              className="font-bold promo-price-animate"
+                              style={item.hasPromo ? { color: "var(--promo-accent-text)" } : { color: "#000000" }}
+                            >
+                              ${item.effectiveUnitPrice.toFixed(2)} c/u
+                            </span>
+                            {item.hasPromo ? (
+                              <>
+                                <span className="text-slate-400 line-through text-[9px]">
+                                  ${item.originalUnitPrice.toFixed(2)}
+                                </span>
+                                {item.promoTier && (
+                                  <span
+                                    className="inline-flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 uppercase tracking-wider rounded-xs"
+                                    style={{
+                                      backgroundColor: "var(--promo-badge-bg)",
+                                      color: "var(--promo-badge-fg)",
+                                    }}
+                                  >
+                                    <Tag className="w-2.5 h-2.5" />
+                                    {promoState.badgeText} {item.promoTier}+
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                {item.effectiveUnitPrice < item.price_usd && (
+                                  <span className="text-slate-400 line-through text-[9px]">
+                                    ${item.price_usd.toFixed(2)}
+                                  </span>
+                                )}
+                                {item.tierInfo.tier !== "detal" && (
+                                  <span className="text-[9px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.2 uppercase tracking-wider rounded-xs">
+                                    {item.tierInfo.badgeLabel}
+                                  </span>
+                                )}
+                              </>
                             )}
                             {isInsufficientStock && (
                               <span className="text-[9px] font-normal text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.2 uppercase tracking-wider rounded-xs">
@@ -1034,13 +1179,23 @@ export default function CheckoutPage() {
                         </span>
                       ) : (
                         <>
-                          <span className="font-bold text-black text-sm block">
+                          <span
+                            key={`co-sub-${item.variant_id}-${item.subtotalUsd}-${promoPaymentMethod}`}
+                            className="font-bold text-sm block promo-price-animate"
+                            style={item.hasPromo ? { color: "var(--promo-accent-text)" } : { color: "#000000" }}
+                          >
                             ${item.subtotalUsd.toFixed(2)}
                           </span>
-                          {item.effectiveUnitPrice < item.price_usd && (
+                          {item.hasPromo ? (
                             <span className="text-[10px] text-slate-400 line-through block">
-                              ${(item.price_usd * item.quantity).toFixed(2)}
+                              ${item.originalSubtotalUsd.toFixed(2)}
                             </span>
+                          ) : (
+                            item.effectiveUnitPrice < item.price_usd && (
+                              <span className="text-[10px] text-slate-400 line-through block">
+                                ${(item.price_usd * item.quantity).toFixed(2)}
+                              </span>
+                            )
                           )}
                         </>
                       )}
@@ -1053,28 +1208,45 @@ export default function CheckoutPage() {
             {/* Price Totals & Detailed Discount Breakdown (USD & VES) */}
             <div className="pt-4 border-t border-slate-200 space-y-2 text-xs">
               <div className="flex justify-between text-slate-600">
-                <span>Subtotal base ({totalCartCount} prendas):</span>
-                <span>${totalRegularBcvUsd.toFixed(2)}</span>
+                <span>Subtotal ({totalCartCount} prendas):</span>
+                <span>${pricingResult.subtotalOriginal.toFixed(2)}</span>
               </div>
 
-              {totalVolumeDiscountUsd > 0 && (
+              {totalVolumeDiscountUsd > 0 && promoSavings === 0 && (
                 <div className="flex justify-between items-center text-emerald-800 font-normal bg-emerald-50 p-2.5 border border-emerald-200 uppercase tracking-wider text-[11px] rounded-xs">
                   <span className="font-semibold">DESCUENTO PAQUETE / MAYOR APLICADO:</span>
                   <span className="font-bold">-${totalVolumeDiscountUsd.toFixed(2)}</span>
                 </div>
               )}
 
-              {isDivisasPayment && totalDivisasDiscountUsd > 0 && (
+              {isDivisasPayment && totalDivisasDiscountUsd > 0 && promoSavings === 0 && (
                 <div className="flex justify-between items-center text-emerald-800 font-normal bg-emerald-50 p-2.5 border border-emerald-200 uppercase tracking-wider text-[11px] rounded-xs">
                   <span className="font-semibold">DESCUENTO PAGO EN DIVISAS APLICADO:</span>
                   <span className="font-bold">-${totalDivisasDiscountUsd.toFixed(2)}</span>
                 </div>
               )}
 
+              {promoSavings > 0 && (
+                <div
+                  className="flex justify-between items-center p-2.5 border uppercase tracking-wider text-[11px] rounded-xs font-semibold"
+                  style={{
+                    backgroundColor: "var(--promo-surface)",
+                    borderColor: "var(--promo-border)",
+                    color: "var(--promo-accent-text)",
+                  }}
+                >
+                  <span>Ahorro {promoCampaignName}:</span>
+                  <span className="font-mono font-bold">−${promoSavings.toFixed(2)}</span>
+                </div>
+              )}
+
               <div className="flex justify-between items-baseline pt-2 border-t border-slate-200 text-black">
                 <span className="font-bold uppercase tracking-wider text-sm">TOTAL A PAGAR:</span>
                 <div className="text-right">
-                  <span className="font-extrabold text-2xl tracking-tight block">
+                  <span
+                    key={`co-total-${totalUsd}-${promoPaymentMethod}`}
+                    className="font-extrabold text-2xl tracking-tight block promo-price-animate"
+                  >
                     ${totalUsd.toFixed(2)}
                   </span>
                   {!isDivisasPayment && (
@@ -2105,6 +2277,15 @@ export default function CheckoutPage() {
                   Haz clic para ajustar las cantidades disponibles
                 </p>
               </div>
+            ) : promoState.isPreview ? (
+              <button
+                type="button"
+                disabled
+                className="w-full py-4 px-6 text-xs uppercase tracking-widest flex items-center justify-center gap-2 rounded-xs font-semibold bg-slate-200 text-slate-500 cursor-not-allowed border border-slate-300"
+              >
+                <Lock className="w-4 h-4" />
+                <span>No disponible en vista previa</span>
+              </button>
             ) : (
               <button
                 type="submit"
@@ -2142,11 +2323,11 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={handleSendWhatsApp}
-              disabled={isSubmittingOrder}
-              className="w-full bg-white hover:bg-slate-50 border border-black text-black font-semibold py-3.5 px-6 text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all rounded-xs shadow-2xs cursor-pointer active:scale-[0.99]"
+              disabled={isSubmittingOrder || promoState.isPreview}
+              className="w-full bg-white hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed border border-black text-black font-semibold py-3.5 px-6 text-xs uppercase tracking-widest flex items-center justify-center gap-2 transition-all rounded-xs shadow-2xs cursor-pointer active:scale-[0.99]"
             >
               <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Envía por WhatsApp</span>
+              <span>{promoState.isPreview ? "No disponible en vista previa" : "Envía por WhatsApp"}</span>
             </button>
 
             <p className="text-[11px] text-slate-500 text-center uppercase tracking-wider font-normal pt-1">
