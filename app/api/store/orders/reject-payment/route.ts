@@ -83,8 +83,8 @@ export async function POST(req: NextRequest) {
     let emailError: string | undefined;
 
     if (recipientEmail) {
-      const origin = req.headers.get("origin") || req.nextUrl.origin || "https://cenicolastore.com";
-      const uploadUrl = `${origin}/consultar-orden?order=${encodeURIComponent(order.order_number)}&email=${encodeURIComponent(recipientEmail)}`;
+      const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://www.quefranelas.com").replace(/\/+$/, "");
+      const uploadUrl = `${baseUrl}/consultar-orden?order=${encodeURIComponent(order.order_number)}&email=${encodeURIComponent(recipientEmail)}`;
 
       const emailRes = await sendPaymentRejectedEmail({
         to: recipientEmail,

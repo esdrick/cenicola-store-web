@@ -19,10 +19,13 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const redirectUrl = new URL("/", request.url);
-  const response = NextResponse.redirect(redirectUrl, {
+  // Relative Location header avoids Coolify/Traefik internal container host (localhost:3000)
+  const response = new NextResponse(null, {
     status: 302,
-    headers: { "Cache-Control": "no-store" },
+    headers: {
+      Location: "/",
+      "Cache-Control": "no-store",
+    },
   });
 
   response.cookies.set({
