@@ -64,15 +64,17 @@ export default function CartDrawer({
   // Determine stock status per item first so out-of-stock items are excluded from active totals
   const itemsWithStock = items.map((item) => {
     const stockStatus = getItemStockStatus ? getItemStockStatus(item.variant_id) : undefined;
-    const isOutOfStock =
-      stockStatus?.status === "out_of_stock" ||
+    const isUnavailable =
       stockStatus?.status === "inactive" ||
-      stockStatus?.status === "not_found" ||
+      stockStatus?.status === "not_found";
+    const isOutOfStock =
+      isUnavailable ||
+      stockStatus?.status === "out_of_stock" ||
       (stockStatus ? stockStatus.available_stock <= 0 : false);
     const isInsufficientStock =
       stockStatus?.status === "insufficient_stock" ||
       (stockStatus && !isOutOfStock ? item.quantity > stockStatus.available_stock : false);
-    return { item, stockStatus, isOutOfStock, isInsufficientStock };
+    return { item, stockStatus, isUnavailable, isOutOfStock, isInsufficientStock };
   });
 
   const validItems = itemsWithStock.filter((x) => !x.isOutOfStock);
@@ -99,7 +101,7 @@ export default function CartDrawer({
     pricingResult.items.map((line) => [line.variantId, line])
   );
 
-  const itemsWithTier = itemsWithStock.map(({ item, stockStatus, isOutOfStock, isInsufficientStock }) => {
+  const itemsWithTier = itemsWithStock.map(({ item, stockStatus, isUnavailable, isOutOfStock, isInsufficientStock }) => {
     const calcLine = validLineByVariant.get(item.variant_id);
     const baseUnitPrice =
       paymentMethod === "divisa" && item.price_divisas_usd && item.price_divisas_usd > 0
@@ -122,12 +124,15 @@ export default function CartDrawer({
       promoTier: calcLine?.promoTier ?? null,
       hasPromo: Boolean(calcLine?.hasPromo),
       stockStatus,
+      isUnavailable,
       isOutOfStock,
       isInsufficientStock,
     };
   });
 
   const hasAnyOutOfStock = itemsWithTier.some((i) => i.isOutOfStock);
+  const hasAnyUnavailable = itemsWithTier.some((i) => i.isUnavailable);
+  const hasAnySoldOut = itemsWithTier.some((i) => i.isOutOfStock && !i.isUnavailable);
   const hasAnyInsufficientStock = itemsWithTier.some((i) => i.isInsufficientStock);
 
   const totalUsd = roundUpUsdTotal(pricingResult.total);
@@ -203,14 +208,18 @@ export default function CartDrawer({
                 Prendas no disponibles
               </p>
               <p className="text-[11px] text-slate-500 font-normal leading-relaxed mt-0.5">
-                Algunos artículos de tu cesta se han agotado. Te invitamos a seguir descubriendo nuestra colección.
+                {hasAnyUnavailable && !hasAnySoldOut
+                  ? "Algunos artículos de tu cesta ya no están disponibles. Te invitamos a seguir descubriendo nuestra colección."
+                  : hasAnyUnavailable && hasAnySoldOut
+                  ? "Algunos artículos de tu cesta están agotados o ya no están disponibles. Te invitamos a seguir descubriendo nuestra colección."
+                  : "Algunos artículos de tu cesta se han agotado. Te invitamos a seguir descubriendo nuestra colección."}
               </p>
               <div className="flex items-center gap-3 pt-2">
                 <button
                   onClick={removeOutOfStockItems}
                   className="text-[10px] uppercase tracking-widest font-semibold text-black underline hover:opacity-60 transition-opacity cursor-pointer"
                 >
-                  Limpiar agotados
+                  {hasAnyUnavailable ? "Quitar no disponibles" : "Limpiar agotados"}
                 </button>
                 <span className="text-slate-300">•</span>
                 <Link
@@ -345,6 +354,7 @@ export default function CartDrawer({
                   subtotalUsd,
                   hasPromo,
                   promoTier,
+                  isUnavailable,
                   isOutOfStock,
                   isInsufficientStock,
                   stockStatus,
@@ -380,7 +390,7 @@ export default function CartDrawer({
 
                       {isOutOfStock && (
                         <div className="absolute inset-x-0 bottom-0 bg-black/85 text-white text-[7.5px] font-medium tracking-widest text-center py-0.5 uppercase">
-                          AGOTADO
+                          {isUnavailable ? "NO DISPONIBLE" : "AGOTADO"}
                         </div>
                       )}
                     </div>
@@ -402,7 +412,9 @@ export default function CartDrawer({
 
                       {isOutOfStock ? (
                         <p className="text-[10px] font-medium text-slate-400 uppercase tracking-wider pt-0.5">
-                          Agotado temporalmente
+                          {isUnavailable
+                            ? "Este producto ya no está disponible"
+                            : "Agotado temporalmente"}
                         </p>
                       ) : (
                         <div className="flex items-baseline gap-2 pt-0.5 flex-wrap">
@@ -566,7 +578,9 @@ export default function CartDrawer({
                     FINALIZAR PEDIDO <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                   <p className="text-[10px] text-slate-400 text-center uppercase tracking-wider font-normal">
-                    Elimina las prendas agotadas para continuar
+                    {hasAnyUnavailable
+                      ? "Elimina las prendas no disponibles para continuar"
+                      : "Elimina las prendas agotadas para continuar"}
                   </p>
                 </div>
               ) : hasAnyInsufficientStock ? (

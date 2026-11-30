@@ -103,7 +103,7 @@ export async function POST(request: NextRequest) {
       return {
         variant_id: variant.id,
         requested_quantity: requestedQty,
-        available_stock: availableStock,
+        available_stock: isItemActive ? availableStock : 0,
         is_active: isItemActive,
         status,
         name: variant.product?.name,

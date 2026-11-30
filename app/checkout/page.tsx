@@ -184,10 +184,12 @@ export default function CheckoutPage() {
     for (const item of cart) {
       const stockCheck = getItemStockStatus(item.variant_id);
       if (!stockCheck) continue;
-      const isOutOfStock =
-        stockCheck.status === "out_of_stock" ||
+      const isInactive =
         stockCheck.status === "inactive" ||
-        stockCheck.status === "not_found" ||
+        stockCheck.status === "not_found";
+      const isOutOfStock =
+        isInactive ||
+        stockCheck.status === "out_of_stock" ||
         stockCheck.available_stock <= 0;
       const isInsufficientStock = stockCheck.status === "insufficient_stock";
 
@@ -201,6 +203,7 @@ export default function CheckoutPage() {
           requested_quantity: item.quantity,
           available_stock: stockCheck.available_stock,
           is_out_of_stock: isOutOfStock,
+          is_inactive: isInactive,
           is_insufficient_stock: isInsufficientStock,
         });
       }
@@ -550,15 +553,17 @@ export default function CheckoutPage() {
   // Determine stock status per item first
   const cartWithStock = cart.map((item) => {
     const stockStatus = getItemStockStatus(item.variant_id);
-    const isOutOfStock =
-      stockStatus?.status === "out_of_stock" ||
+    const isUnavailable =
       stockStatus?.status === "inactive" ||
-      stockStatus?.status === "not_found" ||
+      stockStatus?.status === "not_found";
+    const isOutOfStock =
+      isUnavailable ||
+      stockStatus?.status === "out_of_stock" ||
       (stockStatus ? stockStatus.available_stock <= 0 : false);
     const isInsufficientStock =
       stockStatus?.status === "insufficient_stock" ||
       (stockStatus && !isOutOfStock ? item.quantity > stockStatus.available_stock : false);
-    return { item, stockStatus, isOutOfStock, isInsufficientStock };
+    return { item, stockStatus, isUnavailable, isOutOfStock, isInsufficientStock };
   });
 
   const inStockEntries = cartWithStock.filter((x) => !x.isOutOfStock);
@@ -583,7 +588,7 @@ export default function CheckoutPage() {
 
   const calcLineByVariant = new Map(pricingResult.items.map((l) => [l.variantId, l]));
 
-  const cartWithTiers = cartWithStock.map(({ item, stockStatus, isOutOfStock, isInsufficientStock }) => {
+  const cartWithTiers = cartWithStock.map(({ item, stockStatus, isUnavailable, isOutOfStock, isInsufficientStock }) => {
     const calcLine = calcLineByVariant.get(item.variant_id);
     const fallbackUnit =
       isDivisasPayment && item.price_divisas_usd && item.price_divisas_usd > 0
@@ -610,11 +615,14 @@ export default function CheckoutPage() {
         badgeLabel: legacyTier === "docena" ? "Mayor" : legacyTier === "paquete" ? "Paquete" : undefined,
       },
       stockStatus,
+      isUnavailable,
       isOutOfStock,
       isInsufficientStock,
     };
   });
 
+  const hasAnyUnavailable = cartWithTiers.some((i) => i.isUnavailable);
+  const hasAnySoldOut = cartWithTiers.some((i) => i.isOutOfStock && !i.isUnavailable);
   const validCartItems = cartWithTiers.filter((i) => !i.isOutOfStock);
   const totalUsd = roundUpUsdTotal(pricingResult.total);
   const totalVes = totalUsd * bcvRate;
@@ -1024,7 +1032,11 @@ export default function CheckoutPage() {
                   Prendas no disponibles
                 </p>
                 <p className="text-slate-500 text-xs leading-relaxed">
-                  Uno o más artículos seleccionados se han agotado. Elimínalos de tu pedido para poder proceder al pago.
+                  {hasAnyUnavailable && !hasAnySoldOut
+                    ? "Uno o más artículos seleccionados ya no están disponibles. Elimínalos de tu pedido para poder proceder al pago."
+                    : hasAnyUnavailable && hasAnySoldOut
+                    ? "Uno o más artículos seleccionados están agotados o ya no están disponibles. Elimínalos de tu pedido para poder proceder al pago."
+                    : "Uno o más artículos seleccionados se han agotado. Elimínalos de tu pedido para poder proceder al pago."}
                 </p>
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
@@ -1032,7 +1044,7 @@ export default function CheckoutPage() {
                     onClick={removeOutOfStockItems}
                     className="text-[10px] uppercase tracking-widest font-semibold text-black underline hover:opacity-60 transition-opacity cursor-pointer"
                   >
-                    Eliminar prendas agotadas
+                    {hasAnyUnavailable ? "Eliminar prendas no disponibles" : "Eliminar prendas agotadas"}
                   </button>
                   <span className="text-slate-300">•</span>
                   <button
@@ -1067,6 +1079,7 @@ export default function CheckoutPage() {
             {/* Itemized List */}
             <div className="divide-y divide-slate-100">
               {cartWithTiers.map((item) => {
+                const isUnavailable = item.isUnavailable;
                 const isOutOfStock = item.isOutOfStock;
                 const isInsufficientStock = item.isInsufficientStock;
                 const availableStock = item.stockStatus ? item.stockStatus.available_stock : item.stock_online;
@@ -1091,7 +1104,7 @@ export default function CheckoutPage() {
                         />
                         {isOutOfStock && (
                           <div className="absolute inset-x-0 bottom-0 bg-black/85 text-white text-[7.5px] font-medium tracking-widest text-center py-0.5 uppercase">
-                            AGOTADO
+                            {isUnavailable ? "NO DISPONIBLE" : "AGOTADO"}
                           </div>
                         )}
                       </div>
@@ -1108,7 +1121,9 @@ export default function CheckoutPage() {
                         {isOutOfStock ? (
                           <div className="flex items-center gap-2 pt-0.5">
                             <span className="text-[10px] font-normal text-slate-400 uppercase tracking-wider">
-                              Agotado temporalmente
+                              {isUnavailable
+                                ? "Este producto ya no está disponible"
+                                : "Agotado temporalmente"}
                             </span>
                             <span className="text-slate-300">•</span>
                             <button
@@ -2036,7 +2051,11 @@ export default function CheckoutPage() {
                     </p>
                     <p className="text-slate-500 text-xs leading-relaxed">
                       {hasOutOfStock
-                        ? "Tu cesta contiene prendas agotadas. Elimínalas en el resumen para visualizar los datos de pago y realizar la transferencia."
+                        ? hasAnyUnavailable && !hasAnySoldOut
+                          ? "Tu cesta contiene prendas que ya no están disponibles. Elimínalas en el resumen para visualizar los datos de pago y realizar la transferencia."
+                          : hasAnyUnavailable && hasAnySoldOut
+                          ? "Tu cesta contiene prendas agotadas o no disponibles. Elimínalas en el resumen para visualizar los datos de pago y realizar la transferencia."
+                          : "Tu cesta contiene prendas agotadas. Elimínalas en el resumen para visualizar los datos de pago y realizar la transferencia."
                         : "Algunas prendas superan las unidades disponibles. Ajusta las cantidades en el resumen para visualizar los datos de pago."}
                     </p>
                     <div className="pt-1 flex flex-wrap items-center gap-3">
@@ -2046,7 +2065,7 @@ export default function CheckoutPage() {
                           onClick={removeOutOfStockItems}
                           className="text-[10px] uppercase tracking-widest font-semibold text-black underline hover:opacity-60 transition-opacity cursor-pointer"
                         >
-                          Eliminar prendas agotadas
+                          {hasAnyUnavailable ? "Eliminar prendas no disponibles" : "Eliminar prendas agotadas"}
                         </button>
                       ) : (
                         <button
@@ -2257,10 +2276,14 @@ export default function CheckoutPage() {
                   className="w-full py-4 px-6 text-xs uppercase tracking-widest flex items-center justify-center gap-2 rounded-xs font-semibold bg-black hover:bg-slate-800 text-white transition-all cursor-pointer shadow-xs active:scale-[0.99]"
                 >
                   <AlertCircle className="w-4 h-4 text-white" />
-                  <span>Eliminar prendas agotadas</span>
+                  <span>
+                    {hasAnyUnavailable ? "Eliminar prendas no disponibles" : "Eliminar prendas agotadas"}
+                  </span>
                 </button>
                 <p className="text-[10px] text-slate-400 text-center uppercase tracking-wider font-normal">
-                  Haz clic para ver y eliminar los artículos agotados
+                  {hasAnyUnavailable
+                    ? "Haz clic para ver y eliminar los artículos no disponibles"
+                    : "Haz clic para ver y eliminar los artículos agotados"}
                 </p>
               </div>
             ) : hasInsufficientStock ? (

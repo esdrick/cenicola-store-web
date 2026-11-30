@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import ProductDetailClient from "./ProductDetailClient";
 
@@ -28,6 +29,19 @@ export async function generateStaticParams() {
   }
 }
 
-export default function ProductDetailPage() {
+export default async function ProductDetailPage({
+  params,
+}: {
+  params: { id: string };
+}) {
+  const product = await prisma.product.findUnique({
+    where: { id: params.id },
+    select: { is_active: true },
+  });
+
+  if (!product || !product.is_active) {
+    notFound();
+  }
+
   return <ProductDetailClient />;
 }

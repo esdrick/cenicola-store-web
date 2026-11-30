@@ -14,6 +14,7 @@ export type AffectedStockItem = {
   requested_quantity: number;
   available_stock: number;
   is_out_of_stock: boolean;
+  is_inactive?: boolean;
   is_insufficient_stock: boolean;
 };
 
@@ -53,6 +54,9 @@ export default function StockIssueModal({
   }, [isVisible]);
 
   if (!isVisible) return null;
+
+  const hasInactiveItems = affectedItems.some((item) => item.is_inactive);
+  const hasSoldOutItems = affectedItems.some((item) => item.is_out_of_stock && !item.is_inactive);
 
   const handleQuickFix = () => {
     if (hasOutOfStock) {
@@ -96,7 +100,11 @@ export default function StockIssueModal({
         {/* Informative text */}
         <p className="text-xs text-slate-600 font-normal leading-relaxed">
           {hasOutOfStock
-            ? "Uno o más artículos seleccionados se han agotado en nuestro inventario. Elimínalos para continuar con tu compra."
+            ? hasInactiveItems && !hasSoldOutItems
+              ? "Uno o más artículos seleccionados ya no están disponibles. Elimínalos para continuar con tu compra."
+              : hasInactiveItems && hasSoldOutItems
+              ? "Uno o más artículos seleccionados están agotados o ya no están disponibles. Elimínalos para continuar con tu compra."
+              : "Uno o más artículos seleccionados se han agotado en nuestro inventario. Elimínalos para continuar con tu compra."
             : "Algunas cantidades en tu pedido superan las unidades disponibles actualmente. Ajusta el stock para continuar."}
         </p>
 
@@ -133,14 +141,24 @@ export default function StockIssueModal({
                   <p className="text-[10px] text-slate-500 uppercase tracking-wider font-mono">
                     Talla: {item.size} {item.color ? `· Color: ${item.color}` : ""}
                   </p>
-                  <p className="text-[10px] text-slate-400">
-                    Solicitados: <span className="font-mono font-medium text-slate-700">{item.requested_quantity}</span>
-                  </p>
+                  {item.is_inactive ? (
+                    <p className="text-[10px] text-slate-500">
+                      Este producto ya no está disponible
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-slate-400">
+                      Solicitados: <span className="font-mono font-medium text-slate-700">{item.requested_quantity}</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
               <div className="shrink-0 text-right">
-                {item.is_out_of_stock ? (
+                {item.is_inactive ? (
+                  <span className="text-[9px] font-bold uppercase tracking-widest bg-black text-white px-2 py-1 rounded-xs">
+                    NO DISPONIBLE
+                  </span>
+                ) : item.is_out_of_stock ? (
                   <span className="text-[9px] font-bold uppercase tracking-widest bg-black text-white px-2 py-1 rounded-xs">
                     Agotado
                   </span>
@@ -163,7 +181,9 @@ export default function StockIssueModal({
           >
             <span>
               {hasOutOfStock
-                ? "Eliminar agotados y continuar"
+                ? hasInactiveItems
+                  ? "Eliminar no disponibles y continuar"
+                  : "Eliminar agotados y continuar"
                 : "Ajustar al stock disponible"}
             </span>
           </button>

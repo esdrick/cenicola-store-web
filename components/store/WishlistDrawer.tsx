@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import SafeImage from "@/components/ui/SafeImage";
 import Link from "next/link";
 import { X, Trash2, Heart, ShoppingBag } from "lucide-react";
@@ -13,6 +14,38 @@ type WishlistDrawerProps = {
 
 export default function WishlistDrawer({ isOpen, onClose }: WishlistDrawerProps) {
   const { wishlist, removeFromWishlist } = useWishlist();
+  const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());
+
+  const wishlistIdsKey = wishlist.map((item) => item.id).join(",");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (!wishlistIdsKey) {
+      setUnavailableIds(new Set());
+      return;
+    }
+
+    const ids = wishlistIdsKey.split(",").filter(Boolean);
+    const controller = new AbortController();
+
+    fetch("/api/store/products/availability", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { activeIds?: string[] } | null) => {
+        if (!data || !Array.isArray(data.activeIds)) return;
+        const activeSet = new Set(data.activeIds);
+        setUnavailableIds(new Set(ids.filter((id) => !activeSet.has(id))));
+      })
+      .catch(() => {
+        // Ignore abort or transient network errors
+      });
+
+    return () => controller.abort();
+  }, [isOpen, wishlistIdsKey]);
 
   if (!isOpen) return null;
 
@@ -66,27 +99,47 @@ export default function WishlistDrawer({ isOpen, onClose }: WishlistDrawerProps)
             ) : (
               wishlist.map((item) => {
                 const photo = item.photos[0] || null;
+                const isUnavailable = unavailableIds.has(item.id);
                 return (
                   <div
                     key={item.id}
-                    className="flex gap-3 py-3 border-b border-slate-100 items-start relative"
+                    className={`flex gap-3 py-3 border-b border-slate-100 items-start relative ${
+                      isUnavailable ? "opacity-60" : ""
+                    }`}
                   >
                     {/* Fixed Size Thumbnail (Guaranteed fixed dimensions, never stretches) */}
-                    <Link
-                      href={`/producto/${item.id}`}
-                      onClick={onClose}
-                      className="relative w-16 h-20 bg-slate-100 overflow-hidden shrink-0 block"
-                    >
-                      <SafeImage
-                        src={getOptimizedCloudinaryUrl(photo, 400)}
-                        alt={item.name}
-                        fill
-                        sizes="64px"
-                        cloudinaryWidth={400}
-                        loading="lazy"
-                        className="object-cover object-center"
-                      />
-                    </Link>
+                    {isUnavailable ? (
+                      <div className="relative w-16 h-20 bg-slate-100 overflow-hidden shrink-0 block">
+                        <SafeImage
+                          src={getOptimizedCloudinaryUrl(photo, 400)}
+                          alt={item.name}
+                          fill
+                          sizes="64px"
+                          cloudinaryWidth={400}
+                          loading="lazy"
+                          className="object-cover object-center grayscale contrast-75"
+                        />
+                        <div className="absolute inset-x-0 bottom-0 bg-black/85 text-white text-[7.5px] font-medium tracking-widest text-center py-0.5 uppercase">
+                          NO DISPONIBLE
+                        </div>
+                      </div>
+                    ) : (
+                      <Link
+                        href={`/producto/${item.id}`}
+                        onClick={onClose}
+                        className="relative w-16 h-20 bg-slate-100 overflow-hidden shrink-0 block"
+                      >
+                        <SafeImage
+                          src={getOptimizedCloudinaryUrl(photo, 400)}
+                          alt={item.name}
+                          fill
+                          sizes="64px"
+                          cloudinaryWidth={400}
+                          loading="lazy"
+                          className="object-cover object-center"
+                        />
+                      </Link>
+                    )}
 
                     {/* Details */}
                     <div className="flex-1 min-w-0 pr-6 space-y-1">
@@ -94,30 +147,44 @@ export default function WishlistDrawer({ isOpen, onClose }: WishlistDrawerProps)
                         {item.type}{item.color && ` · ${item.color}`}
                       </p>
 
-                      <Link
-                        href={`/producto/${item.id}`}
-                        onClick={onClose}
-                        className="font-normal text-xs uppercase tracking-wider text-black line-clamp-1 hover:opacity-60 transition-opacity block"
-                      >
-                        {item.name}
-                      </Link>
-
-                      <div className="flex items-baseline gap-2 pt-0.5">
-                        <span className="text-xs font-semibold text-black">
-                          ${item.price_usd.toFixed(2)}
-                        </span>
-                      </div>
-
-                      <div className="pt-2">
+                      {isUnavailable ? (
+                        <p className="font-normal text-xs uppercase tracking-wider text-slate-400 line-through line-clamp-1">
+                          {item.name}
+                        </p>
+                      ) : (
                         <Link
                           href={`/producto/${item.id}`}
                           onClick={onClose}
-                          className="inline-flex items-center gap-1.5 text-[10px] font-normal uppercase tracking-wider text-black hover:opacity-60"
+                          className="font-normal text-xs uppercase tracking-wider text-black line-clamp-1 hover:opacity-60 transition-opacity block"
                         >
-                          <ShoppingBag className="w-3 h-3 stroke-[1.2]" />
-                          VER PRENDA
+                          {item.name}
                         </Link>
-                      </div>
+                      )}
+
+                      {isUnavailable ? (
+                        <p className="text-[10px] font-medium text-slate-500 uppercase tracking-wider pt-0.5">
+                          No disponible
+                        </p>
+                      ) : (
+                        <>
+                          <div className="flex items-baseline gap-2 pt-0.5">
+                            <span className="text-xs font-semibold text-black">
+                              ${item.price_usd.toFixed(2)}
+                            </span>
+                          </div>
+
+                          <div className="pt-2">
+                            <Link
+                              href={`/producto/${item.id}`}
+                              onClick={onClose}
+                              className="inline-flex items-center gap-1.5 text-[10px] font-normal uppercase tracking-wider text-black hover:opacity-60"
+                            >
+                              <ShoppingBag className="w-3 h-3 stroke-[1.2]" />
+                              VER PRENDA
+                            </Link>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     {/* Remove button */}

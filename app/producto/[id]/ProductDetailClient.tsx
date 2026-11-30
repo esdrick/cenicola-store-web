@@ -182,7 +182,13 @@ export default function ProductDetailClient() {
   if (!product) {
     return (
       <div className="min-h-screen bg-white flex flex-col font-sans">
-        <StoreNavbar cartCount={0} onOpenCart={() => {}} />
+        <StoreNavbar
+          cartCount={cartCount}
+          onOpenCart={openCart}
+          onOpenWishlist={() => setWishlistOpen(true)}
+          onOpenSearch={() => setSearchDrawerOpen(true)}
+          wishlistCount={wishlistCount}
+        />
         <main className="max-w-5xl mx-auto px-4 py-16 flex-1 text-center space-y-3">
           <AlertCircle className="w-8 h-8 text-slate-300 mx-auto" />
           <h2 className="text-xs font-normal uppercase tracking-wider text-black">Prenda No Encontrada</h2>
@@ -195,6 +201,13 @@ export default function ProductDetailClient() {
           </Link>
         </main>
         <StoreFooter />
+        <SearchDrawer
+          isOpen={searchDrawerOpen}
+          onClose={() => setSearchDrawerOpen(false)}
+          onSearchSubmit={(q) => router.push(`/catalogo?q=${encodeURIComponent(q)}`)}
+        />
+        <CartDrawer isOpen={isCartOpen} onClose={closeCart} />
+        <WishlistDrawer isOpen={wishlistOpen} onClose={() => setWishlistOpen(false)} />
       </div>
     );
   }

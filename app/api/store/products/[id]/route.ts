@@ -142,9 +142,7 @@ export async function GET(
       { data },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=300, stale-while-revalidate=1800",
-          "CDN-Cache-Control": "public, s-maxage=300",
-          "Vercel-CDN-Cache-Control": "public, s-maxage=300",
+          "Cache-Control": "public, max-age=0, s-maxage=5, stale-while-revalidate=15",
         },
       }
     );
