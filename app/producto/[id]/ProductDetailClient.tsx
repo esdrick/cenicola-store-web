@@ -248,7 +248,7 @@ export default function ProductDetailClient() {
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Volver
           </button>
-          <span className="text-[10px] text-slate-400 uppercase tracking-widest font-normal hidden sm:inline">
+          <span className="text-[10px] text-slate-400 uppercase tracking-widest font-normal">
             COLECCIÓN / {product.type}
           </span>
         </div>
@@ -309,20 +309,6 @@ export default function ProductDetailClient() {
 
           {/* Right Column: Refined Minimal Details Panel (6 cols) */}
           <div className="lg:col-span-6 space-y-4 pt-1">
-            {/* Swatch & Type Label */}
-            <div className="flex items-center gap-2">
-              {product.color && (
-                <span
-                  className="w-3 h-3 border border-slate-300 rounded-xs inline-block"
-                  style={{ backgroundColor: hexBg }}
-                  title={product.color}
-                />
-              )}
-              <span className="text-[10px] font-normal uppercase tracking-widest text-slate-500">
-                {product.type} {product.color && `· ${product.color}`}
-              </span>
-            </div>
-
             {/* Refined Title & Price */}
             <div>
               <h1 className="font-sans text-base sm:text-lg font-normal uppercase tracking-wider text-black">
@@ -376,59 +362,71 @@ export default function ProductDetailClient() {
             </div>
 
             {/* Color Selector */}
-            {product.siblings && product.siblings.length > 0 && (
+            {(product.color || (product.siblings && product.siblings.length > 0)) && (
               <div className="pt-3 border-t border-slate-100 space-y-2.5">
                 <div className="flex justify-between items-center text-[11px] font-normal">
-                  <span className="uppercase tracking-wider text-black">
-                    Color: <strong className="font-semibold">{product.color || "Único"}</strong>
+                  <span className="inline-flex items-center gap-1.5 uppercase tracking-wider text-black">
+                    <span>Color:</span>
+                    {(!product.siblings || product.siblings.length <= 1) && product.color && (
+                      <span
+                        className={`w-3.5 h-3.5 rounded-full inline-block shrink-0 ${
+                          isLightColor(product.color) ? "border border-slate-300" : "border border-black/10"
+                        }`}
+                        style={{ backgroundColor: hexBg }}
+                        title={product.color}
+                      />
+                    )}
+                    <strong className="font-semibold">{product.color || "Único"}</strong>
                   </span>
-                  {product.siblings.length > 1 && (
+                  {product.siblings && product.siblings.length > 1 && (
                     <span className="text-[10px] text-slate-400 font-normal uppercase tracking-wider">
                       {product.siblings.length} colores disponibles
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
-                  {product.siblings.map((sib) => {
-                    const isSelected = sib.id === product.id;
-                    const sibColor = sib.color || "Color";
-                    const sibHex = getColorHex(sib.color);
-                    const isLight = isLightColor(sib.color);
-                    const isOutStock = (sib.total_stock_online ?? 0) <= 0;
+                {product.siblings && product.siblings.length > 1 && (
+                  <div className="flex items-center gap-2.5 flex-wrap pt-0.5">
+                    {product.siblings.map((sib) => {
+                      const isSelected = sib.id === product.id;
+                      const sibColor = sib.color || "Color";
+                      const sibHex = getColorHex(sib.color);
+                      const isLight = isLightColor(sib.color);
+                      const isOutStock = (sib.total_stock_online ?? 0) <= 0;
 
-                    return (
-                      <button
-                        key={sib.id}
-                        type="button"
-                        onClick={() => handleSelectColor(sib)}
-                        className={`group relative p-0.5 rounded-full transition-all cursor-pointer flex items-center justify-center ${
-                          isSelected
-                            ? "ring-2 ring-black ring-offset-2 scale-105"
-                            : isOutStock
-                            ? "opacity-40 hover:opacity-80 ring-1 ring-slate-200 ring-offset-1"
-                            : "hover:scale-110 hover:ring-1 hover:ring-slate-400 hover:ring-offset-1"
-                        }`}
-                        title={isOutStock ? `${sibColor} (Sin existencias)` : sibColor}
-                        aria-label={sibColor}
-                      >
-                        {/* Circular Color Swatch */}
-                        <span
-                          className={`w-6 h-6 rounded-full block relative overflow-hidden transition-all ${
-                            isLight ? "border border-slate-300" : "border border-black/10"
+                      return (
+                        <button
+                          key={sib.id}
+                          type="button"
+                          onClick={() => handleSelectColor(sib)}
+                          className={`group relative p-0.5 rounded-full transition-all cursor-pointer flex items-center justify-center ${
+                            isSelected
+                              ? "ring-2 ring-black ring-offset-2 scale-105"
+                              : isOutStock
+                              ? "opacity-40 hover:opacity-80 ring-1 ring-slate-200 ring-offset-1"
+                              : "hover:scale-110 hover:ring-1 hover:ring-slate-400 hover:ring-offset-1"
                           }`}
-                          style={{ backgroundColor: sibHex }}
+                          title={isOutStock ? `${sibColor} (Sin existencias)` : sibColor}
+                          aria-label={sibColor}
                         >
-                          {isOutStock && (
-                            <span className="absolute inset-0 flex items-center justify-center">
-                              <span className="w-full h-px bg-slate-500 rotate-45 transform block" />
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                          {/* Circular Color Swatch */}
+                          <span
+                            className={`w-6 h-6 rounded-full block relative overflow-hidden transition-all ${
+                              isLight ? "border border-slate-300" : "border border-black/10"
+                            }`}
+                            style={{ backgroundColor: sibHex }}
+                          >
+                            {isOutStock && (
+                              <span className="absolute inset-0 flex items-center justify-center">
+                                <span className="w-full h-px bg-slate-500 rotate-45 transform block" />
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 
