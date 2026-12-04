@@ -911,23 +911,23 @@ export default function CheckoutPage() {
           </Link>
         </main>
       ) : (
-        <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6">
+        <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-5 pb-12">
         {/* Header Navigation */}
-        <div className="flex justify-between items-center pb-2 text-xs uppercase tracking-wider">
+        <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-2.5">
           <Link
             href="/catalogo"
-            className="inline-flex items-center gap-2 text-slate-500 hover:text-black transition-colors font-semibold"
+            className="inline-flex items-center gap-1 text-[11px] font-normal uppercase tracking-wider text-black hover:opacity-60 transition-opacity"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>VOLVER A LA COLECCIÓN</span>
+            <span>Volver a la colección</span>
           </Link>
 
-          <span className="text-slate-400 font-semibold tracking-wider">
-            FINALIZAR PEDIDO
+          <span className="text-[10px] text-slate-400 uppercase tracking-widest font-normal">
+            TIENDA / FINALIZAR PEDIDO
           </span>
         </div>
 
-        <form onSubmit={handleDirectWebCheckout} className="space-y-6">
+        <form onSubmit={handleDirectWebCheckout} className="max-w-4xl mx-auto space-y-6">
           {/* SECTION 1: RESUMEN DE TU PEDIDO */}
           <section className="border border-slate-200 p-6 sm:p-8 space-y-6 bg-white rounded-xs">
             <div className="flex justify-between items-center pb-3 border-b border-slate-200">
@@ -1288,8 +1288,13 @@ export default function CheckoutPage() {
             </div>
 
             {authLoading ? (
-              <div className="py-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" /> Cargando...
+              <div className="py-4 space-y-3">
+                <div className="h-9 w-full bg-slate-100 animate-pulse" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="h-9 w-full bg-slate-100 animate-pulse" />
+                  <div className="h-9 w-full bg-slate-100 animate-pulse" />
+                </div>
+                <div className="h-10 w-full bg-slate-100 animate-pulse" />
               </div>
             ) : showPinStep ? (
               /* PIN CODE VERIFICATION FORM - CENTERED ELEGANT CARD */
@@ -2087,8 +2092,12 @@ export default function CheckoutPage() {
                     </span>
 
                     {banksLoading ? (
-                      <div className="py-2 text-slate-400 flex items-center gap-2 text-xs">
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Cargando datos...
+                      <div className="py-3 space-y-2 border-t border-b border-slate-200">
+                        <div className="h-3.5 w-1/3 bg-slate-100 animate-pulse" />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                          <div className="h-8 w-full bg-slate-100 animate-pulse" />
+                          <div className="h-8 w-full bg-slate-100 animate-pulse" />
+                        </div>
                       </div>
                     ) : matchingBankAccounts.length > 0 ? (
                       <div className="divide-y divide-slate-100 border-t border-b border-slate-200 py-1">

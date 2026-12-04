@@ -261,7 +261,11 @@ export default function StoreHomeClient() {
           {loading ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
               {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                <div key={n} className="bg-slate-100 animate-pulse h-80" />
+                <div key={n} className="space-y-2.5">
+                  <div className="aspect-[3/4] w-full bg-slate-100 animate-pulse" />
+                  <div className="h-3 w-3/4 bg-slate-100 animate-pulse" />
+                  <div className="h-3 w-1/3 bg-slate-100 animate-pulse" />
+                </div>
               ))}
             </div>
           ) : products.length === 0 ? (

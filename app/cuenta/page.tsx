@@ -541,19 +541,19 @@ function AccountContent() {
         bcvRate={bcvRate}
       />
 
-      <main className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 flex-1 space-y-6">
-        {/* Top Header Bar matching checkout style */}
-        <div className="flex justify-between items-center pb-2 text-xs uppercase tracking-wider">
+      <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-5 pb-12 flex-1">
+        {/* Top Header Bar */}
+        <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-2.5">
           <Link
             href="/catalogo"
-            className="inline-flex items-center gap-2 text-slate-500 hover:text-black transition-colors font-semibold"
+            className="inline-flex items-center gap-1 text-[11px] font-normal uppercase tracking-wider text-black hover:opacity-60 transition-opacity"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>VOLVER A TIENDA</span>
+            <span>Volver a tienda</span>
           </Link>
 
-          <span className="text-slate-400 font-semibold tracking-wider">
-            MI CUENTA
+          <span className="text-[10px] text-slate-400 uppercase tracking-widest font-normal">
+            TIENDA / MI CUENTA
           </span>
         </div>
 

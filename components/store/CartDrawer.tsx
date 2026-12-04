@@ -142,7 +142,7 @@ export default function CartDrawer({
     <div className="fixed inset-0 z-50 overflow-hidden font-sans">
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/40 backdrop-blur-[2px] transition-opacity duration-300"
+        className="absolute inset-0 bg-black/30 transition-opacity duration-300"
         onClick={onClose}
       />
 

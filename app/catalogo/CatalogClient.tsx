@@ -563,14 +563,32 @@ export default function CatalogClient() {
                 : "grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6"
             }
           >
-            {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-              <div
-                key={n}
-                className={`bg-slate-100 animate-pulse ${
-                  viewMode === "list" ? "h-14 py-2" : "h-80"
-                }`}
-              />
-            ))}
+            {(viewMode === "compact"
+              ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+              : [1, 2, 3, 4, 5, 6, 7, 8]
+            ).map((n) =>
+              viewMode === "list" ? (
+                <div
+                  key={n}
+                  className="py-2.5 px-3 sm:px-4 flex items-center justify-between gap-2.5 sm:gap-5"
+                >
+                  <div className="flex items-center gap-2.5 sm:gap-4 flex-1">
+                    <div className="w-12 sm:w-16 aspect-[3/4] bg-slate-100 animate-pulse shrink-0" />
+                    <div className="space-y-2 flex-1 max-w-xs">
+                      <div className="h-3 w-3/4 bg-slate-100 animate-pulse" />
+                      <div className="h-2.5 w-1/2 bg-slate-100 animate-pulse" />
+                    </div>
+                  </div>
+                  <div className="h-4 w-16 bg-slate-100 animate-pulse shrink-0" />
+                </div>
+              ) : (
+                <div key={n} className="space-y-2">
+                  <div className="aspect-[3/4] w-full bg-slate-100 animate-pulse" />
+                  <div className="h-3 w-3/4 bg-slate-100 animate-pulse" />
+                  <div className="h-3 w-1/3 bg-slate-100 animate-pulse" />
+                </div>
+              )
+            )}
           </div>
         ) : filteredProducts.length === 0 ? (
           <div className="text-center py-20 bg-white p-8 space-y-3">

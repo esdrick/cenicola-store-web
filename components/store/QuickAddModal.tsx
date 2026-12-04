@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import SafeImage from "@/components/ui/SafeImage";
 import { X, Minus, Plus, ShoppingBag, ArrowRight, Check, ShoppingCart } from "lucide-react";
 import { getColorHex } from "@/lib/colors";
@@ -55,6 +56,7 @@ export default function QuickAddModal({
   onGoToCheckout,
   cartTotalCount = 0,
 }: QuickAddModalProps) {
+  const router = useRouter();
   const { promoState, paymentMethod } = usePromo();
   const { cart } = useCart();
   const [selectedVariant, setSelectedVariant] = useState<QuickAddProductVariant | null>(null);
@@ -154,8 +156,8 @@ export default function QuickAddModal({
       onGoToCheckout();
     } else if (onOpenCart) {
       onOpenCart();
-    } else if (typeof window !== "undefined") {
-      window.location.href = "/checkout";
+    } else {
+      router.push("/checkout");
     }
   };
 
