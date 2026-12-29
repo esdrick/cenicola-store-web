@@ -6,6 +6,19 @@ export function shortOrderNumber(orderNumber: string): string {
   return `#${digits.slice(0, 3)}-${digits.slice(3)}`;
 }
 
+export const REUPLOAD_WINDOW_HOURS = 48;
+const REUPLOAD_WINDOW_MS = REUPLOAD_WINDOW_HOURS * 60 * 60 * 1000;
+
+export function isReuploadWindowExpired(
+  createdAt: Date | string,
+  now: Date = new Date()
+): boolean {
+  const createdMs =
+    typeof createdAt === "string" ? new Date(createdAt).getTime() : createdAt.getTime();
+  if (Number.isNaN(createdMs)) return true;
+  return now.getTime() - createdMs > REUPLOAD_WINDOW_MS;
+}
+
 export function normalizeReference(ref: string): string {
   return ref.toUpperCase().replace(/[\s\-]/g, "");
 }

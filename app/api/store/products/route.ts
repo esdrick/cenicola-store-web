@@ -475,6 +475,7 @@ export async function GET(request: NextRequest) {
         categories,
         main_categories: mainCategories,
         bcv_rate: bcvRate,
+        bcv_date: tasa?.date ?? null,
       },
       {
         headers: {

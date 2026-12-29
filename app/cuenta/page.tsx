@@ -16,6 +16,7 @@ import { User, Package, LogOut, Loader2, Truck, Clock, XCircle, ArrowLeft, KeyRo
 import OrderProgressStepper from "@/components/store/OrderProgressStepper";
 import ReuploadPaymentModal from "@/components/store/ReuploadPaymentModal";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
+import { isReuploadWindowExpired } from "@/lib/order-utils";
 
 interface OrderItem {
   id: string;
@@ -92,6 +93,7 @@ function AccountContent() {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [bcvRate, setBcvRate] = useState<number>(1);
+  const [bcvDate, setBcvDate] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"orders" | "profile">("orders");
   const [loggingOut, setLoggingOut] = useState<boolean>(false);
   const [expandedOrderIds, setExpandedOrderIds] = useState<string[]>([]);
@@ -99,6 +101,7 @@ function AccountContent() {
   const [selectedReuploadOrder, setSelectedReuploadOrder] = useState<{
     orderNumber: string;
     email: string;
+    totalUsd: number;
     isDivisasOrder: boolean;
   } | null>(null);
 
@@ -294,6 +297,7 @@ function AccountContent() {
       if (prodRes.ok) {
         const prodData = await prodRes.json();
         if (prodData.bcv_rate) setBcvRate(prodData.bcv_rate);
+        if (prodData.bcv_date) setBcvDate(prodData.bcv_date);
       }
     } catch (err) {
       console.error("AccountPage fetch error:", err);
@@ -1284,7 +1288,7 @@ function AccountContent() {
                     const isVesOrder = Number(order.total_bcv_usd || 0) > 0;
                     const vesPaymentTypes = ["efectivo_bs", "transferencia", "pago_movil"];
                     const vesPaymentSum = order.payments?.reduce((sum, p) => {
-                      if (vesPaymentTypes.includes(String(p.payment_type)) && p.amount_ves) {
+                      if (p.status !== "rechazado" && vesPaymentTypes.includes(String(p.payment_type)) && p.amount_ves) {
                         return sum + Number(p.amount_ves);
                       }
                       return sum;
@@ -1389,21 +1393,32 @@ function AccountContent() {
                                     </p>
                                   </div>
                                   <div className="pt-1">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const isDivisasOrder =
-                                          order.pricing_method === "divisas" ||
-                                          Number(order.total_divisas_usd || 0) > 0 ||
-                                          Boolean(order.payments?.some((p) => ["zelle", "usdt", "efectivo_usd"].includes(p.payment_type)));
-                                        setSelectedReuploadOrder({ orderNumber: order.order_number, email: profile?.email || "", isDivisasOrder });
-                                        setReuploadModalOpen(true);
-                                      }}
-                                      className="inline-flex items-center gap-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider px-4 py-2.5 rounded-xs transition-colors cursor-pointer shadow-xs"
-                                    >
-                                      <Upload className="w-4 h-4" />
-                                      <span>Volver a subir comprobante de pago</span>
-                                    </button>
+                                    {isReuploadWindowExpired(order.created_at) ? (
+                                      <p className="text-xs font-semibold text-red-900 bg-white border border-red-200 p-3 rounded-xs">
+                                        El plazo para pagar este pedido venció. Haz un pedido nuevo o escríbenos por WhatsApp.
+                                      </p>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const isDivisasOrder =
+                                            order.pricing_method === "divisas" ||
+                                            Number(order.total_divisas_usd || 0) > 0 ||
+                                            Boolean(order.payments?.some((p) => ["zelle", "usdt", "efectivo_usd"].includes(p.payment_type)));
+                                          setSelectedReuploadOrder({
+                                            orderNumber: order.order_number,
+                                            email: profile?.email || "",
+                                            totalUsd: Number(order.total_usd),
+                                            isDivisasOrder,
+                                          });
+                                          setReuploadModalOpen(true);
+                                        }}
+                                        className="inline-flex items-center gap-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider px-4 py-2.5 rounded-xs transition-colors cursor-pointer shadow-xs"
+                                      >
+                                        <Upload className="w-4 h-4" />
+                                        <span>Volver a subir comprobante de pago</span>
+                                      </button>
+                                    )}
                                   </div>
                                 </div>
                               );
@@ -1572,6 +1587,9 @@ function AccountContent() {
           onClose={() => setReuploadModalOpen(false)}
           orderNumber={selectedReuploadOrder.orderNumber}
           customerEmail={selectedReuploadOrder.email}
+          totalUsd={selectedReuploadOrder.totalUsd}
+          bcvRate={bcvRate}
+          bcvDate={bcvDate}
           isDivisasOrder={selectedReuploadOrder.isDivisasOrder}
           onSuccess={handleReuploadSuccess}
         />

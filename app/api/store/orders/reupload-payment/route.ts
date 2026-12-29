@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { normalizeReference } from "@/lib/order-utils";
+import { normalizeReference, REUPLOAD_WINDOW_HOURS, isReuploadWindowExpired } from "@/lib/order-utils";
 import { getTasa } from "@/lib/tasa-cambio";
 import type { PaymentType } from "@/app/generated/prisma/client";
 
@@ -67,10 +67,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (order.status === "cancelada") {
+    if (order.status !== "pendiente_pago") {
+      const statusMsg =
+        order.status === "cancelada"
+          ? "Esta orden ha sido cancelada y no permite adjuntar nuevos comprobantes de pago."
+          : "Esta orden ya no se encuentra pendiente de pago y no permite volver a subir comprobantes.";
+      return NextResponse.json({ error: statusMsg }, { status: 409 });
+    }
+
+    const latestPayment = order.payments[0];
+    if (!latestPayment || latestPayment.status !== "rechazado") {
       return NextResponse.json(
-        { error: "Esta orden ha sido cancelada y no permite adjuntar nuevos comprobantes de pago." },
-        { status: 400 }
+        {
+          error:
+            "Solo puedes volver a subir un comprobante cuando el último pago registrado haya sido rechazado.",
+        },
+        { status: 409 }
+      );
+    }
+
+    if (isReuploadWindowExpired(order.created_at)) {
+      return NextResponse.json(
+        {
+          error: `El plazo de ${REUPLOAD_WINDOW_HOURS} horas para pagar este pedido venció. Haz un pedido nuevo o escríbenos por WhatsApp.`,
+        },
+        { status: 409 }
       );
     }
 

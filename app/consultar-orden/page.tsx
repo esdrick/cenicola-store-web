@@ -25,6 +25,7 @@ import {
   Upload,
 } from "lucide-react";
 import ReuploadPaymentModal from "@/components/store/ReuploadPaymentModal";
+import { isReuploadWindowExpired } from "@/lib/order-utils";
 
 type OrderPaymentResult = {
   id?: string;
@@ -84,6 +85,7 @@ function ConsultarOrdenContent() {
   const [selectedReuploadOrder, setSelectedReuploadOrder] = useState<{
     orderNumber: string;
     email: string;
+    totalUsd: number;
     isDivisasOrder: boolean;
   } | null>(null);
 
@@ -91,6 +93,7 @@ function ConsultarOrdenContent() {
   const [searchDrawerOpen, setSearchDrawerOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [bcvRate, setBcvRate] = useState<number>(1);
+  const [bcvDate, setBcvDate] = useState<string | null>(null);
   const { wishlistCount } = useWishlist();
   const { cartCount, isCartOpen, openCart, closeCart } = useCart();
 
@@ -138,6 +141,7 @@ function ConsultarOrdenContent() {
       .then((res) => res.json())
       .then((data) => {
         if (data.bcv_rate) setBcvRate(data.bcv_rate);
+        if (data.bcv_date) setBcvDate(data.bcv_date);
       })
       .catch(() => null);
 
@@ -327,7 +331,7 @@ function ConsultarOrdenContent() {
                   const isVesOrder = Number(ord.total_bcv_usd || 0) > 0;
                   const vesPaymentTypes = ["efectivo_bs", "transferencia", "pago_movil"];
                   const vesPaymentSum = ord.payments?.reduce((sum: number, p: OrderPaymentResult) => {
-                    if (vesPaymentTypes.includes(String(p.payment_type)) && p.amount_ves) {
+                    if (p.status !== "rechazado" && vesPaymentTypes.includes(String(p.payment_type)) && p.amount_ves) {
                       return sum + Number(p.amount_ves);
                     }
                     return sum;
@@ -415,21 +419,32 @@ function ConsultarOrdenContent() {
                                   </p>
                                 </div>
                                 <div className="pt-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const isDivisasOrder =
-                                        ord.pricing_method === "divisas" ||
-                                        Number(ord.total_divisas_usd || 0) > 0 ||
-                                        Boolean(ord.payments?.some((p) => ["zelle", "usdt", "efectivo_usd"].includes(p.payment_type)));
-                                      setSelectedReuploadOrder({ orderNumber: ord.order_number, email, isDivisasOrder });
-                                      setReuploadModalOpen(true);
-                                    }}
-                                    className="inline-flex items-center gap-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider px-4 py-2.5 rounded-xs transition-colors cursor-pointer shadow-xs"
-                                  >
-                                    <Upload className="w-4 h-4" />
-                                    <span>Volver a subir comprobante de pago</span>
-                                  </button>
+                                  {isReuploadWindowExpired(ord.created_at) ? (
+                                    <p className="text-xs font-semibold text-red-900 bg-white border border-red-200 p-3 rounded-xs">
+                                      El plazo para pagar este pedido venció. Haz un pedido nuevo o escríbenos por WhatsApp.
+                                    </p>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const isDivisasOrder =
+                                          ord.pricing_method === "divisas" ||
+                                          Number(ord.total_divisas_usd || 0) > 0 ||
+                                          Boolean(ord.payments?.some((p) => ["zelle", "usdt", "efectivo_usd"].includes(p.payment_type)));
+                                        setSelectedReuploadOrder({
+                                          orderNumber: ord.order_number,
+                                          email,
+                                          totalUsd: Number(ord.total_usd),
+                                          isDivisasOrder,
+                                        });
+                                        setReuploadModalOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider px-4 py-2.5 rounded-xs transition-colors cursor-pointer shadow-xs"
+                                    >
+                                      <Upload className="w-4 h-4" />
+                                      <span>Volver a subir comprobante de pago</span>
+                                    </button>
+                                  )}
                                 </div>
                               </div>
                             );
@@ -488,6 +503,9 @@ function ConsultarOrdenContent() {
           onClose={() => setReuploadModalOpen(false)}
           orderNumber={selectedReuploadOrder.orderNumber}
           customerEmail={selectedReuploadOrder.email}
+          totalUsd={selectedReuploadOrder.totalUsd}
+          bcvRate={bcvRate}
+          bcvDate={bcvDate}
           isDivisasOrder={selectedReuploadOrder.isDivisasOrder}
           onSuccess={handleReuploadSuccess}
         />

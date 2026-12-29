@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Image from "next/image";
 import { X, Upload, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
@@ -10,6 +10,9 @@ interface Props {
   onClose: () => void;
   orderNumber: string;
   customerEmail: string;
+  totalUsd: number;
+  bcvRate?: number;
+  bcvDate?: string | null;
   isDivisasOrder?: boolean;
   onSuccess: () => void;
 }
@@ -19,6 +22,9 @@ export default function ReuploadPaymentModal({
   onClose,
   orderNumber,
   customerEmail,
+  totalUsd,
+  bcvRate = 1,
+  bcvDate = null,
   isDivisasOrder = false,
   onSuccess,
 }: Props) {
@@ -31,7 +37,26 @@ export default function ReuploadPaymentModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (isOpen) {
+      setPaymentType(isDivisasOrder ? "zelle" : "pago_movil");
+      setErrorMsg(null);
+      setSuccessMsg(null);
+    }
+  }, [isOpen, isDivisasOrder, orderNumber]);
+
   if (!isOpen) return null;
+
+  const safeTotalUsd = Number.isFinite(totalUsd) ? totalUsd : 0;
+  const effectiveBcvRate = bcvRate && bcvRate > 0 ? bcvRate : 1;
+  const amountVes = parseFloat((safeTotalUsd * effectiveBcvRate).toFixed(2));
+  const formattedBcvDate = bcvDate
+    ? bcvDate.split("-").reverse().join("/")
+    : new Date().toLocaleDateString("es-VE", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      });
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -168,6 +193,30 @@ export default function ReuploadPaymentModal({
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Monto a pagar */}
+            <div className="p-3.5 bg-slate-900 text-white rounded-xs space-y-1">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-slate-300 block">
+                Monto a Pagar
+              </span>
+              {isDivisasOrder ? (
+                <p className="text-lg font-mono font-bold">
+                  ${safeTotalUsd.toFixed(2)} <span className="text-xs font-sans font-normal text-slate-300">USD</span>
+                </p>
+              ) : (
+                <>
+                  <p className="text-lg font-mono font-bold">
+                    Bs. {amountVes.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <span className="text-xs font-mono font-normal text-slate-300 ml-2">
+                      (${safeTotalUsd.toFixed(2)} USD)
+                    </span>
+                  </p>
+                  <p className="text-[11px] font-mono text-slate-300">
+                    Tasa BCV: Bs. {effectiveBcvRate.toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 4 })} · Fecha: {formattedBcvDate}
+                  </p>
+                </>
+              )}
+            </div>
+
             {/* Currency restriction callout info */}
             <div className="p-3 bg-slate-50 border border-slate-200 text-slate-700 text-xs rounded-xs font-medium flex items-start gap-2">
               <span className="shrink-0 text-sm">💡</span>
