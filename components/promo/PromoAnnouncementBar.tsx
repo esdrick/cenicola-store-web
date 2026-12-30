@@ -31,15 +31,27 @@ export default function PromoAnnouncementBar({ promoState }: PromoAnnouncementBa
     <div
       role="region"
       aria-label="Anuncio promocional"
-      className="w-full h-[52px] sm:h-[44px] flex items-center justify-center px-3 sm:px-6 overflow-hidden"
+      className={`w-full flex items-center justify-center px-3 sm:px-6 overflow-hidden ${
+        isOnOfertasPage ? "h-[40px] sm:h-[44px]" : "h-[52px] sm:h-[44px]"
+      }`}
       style={{
         backgroundColor: "var(--promo-bg)",
         color: "var(--promo-fg)",
         borderBottom: "2px solid var(--promo-border)",
       }}
     >
-      <div className="max-w-7xl w-full mx-auto flex items-center justify-between sm:justify-center gap-2 sm:gap-4 min-w-0">
-        <div className="flex-1 sm:flex-initial flex flex-col sm:flex-row sm:items-center justify-center gap-0.5 sm:gap-3 min-w-0 overflow-hidden">
+      <div
+        className={`max-w-7xl w-full mx-auto flex items-center gap-2 sm:gap-4 min-w-0 ${
+          isOnOfertasPage ? "justify-center" : "justify-between sm:justify-center"
+        }`}
+      >
+        <div
+          className={`flex min-w-0 overflow-hidden ${
+            isOnOfertasPage
+              ? "w-full sm:w-auto flex-row items-center justify-between sm:justify-center gap-2 sm:gap-3"
+              : "flex-1 sm:flex-initial flex-col sm:flex-row sm:items-center justify-center gap-0.5 sm:gap-3"
+          }`}
+        >
           <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider truncate block min-w-0">
             {title}
           </span>
