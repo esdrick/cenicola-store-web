@@ -16,6 +16,8 @@ export default function PromoAnnouncementBar({ promoState }: PromoAnnouncementBa
   // On Home (/), only PromoHeroBlock is shown (avoid duplicate banner + hero)
   if (!promoState.bannerVisible || pathname === "/") return null;
 
+  const isOnOfertasPage = pathname === "/ofertas" || pathname.startsWith("/ofertas/");
+
   const title = promoState.bannerTitle || promoState.campaignName;
   if (!title) return null;
 
@@ -54,17 +56,19 @@ export default function PromoAnnouncementBar({ promoState }: PromoAnnouncementBa
           )}
         </div>
 
-        <Link
-          href="/ofertas"
-          className="shrink-0 inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-widest transition-opacity hover:opacity-90 rounded-xs max-w-[130px] sm:max-w-none"
-          style={{
-            backgroundColor: "var(--promo-accent)",
-            color: "var(--promo-accent-fg)",
-          }}
-        >
-          <span className="truncate">{ctaLabel}</span>
-          <ArrowRight className="w-3 h-3 shrink-0" />
-        </Link>
+        {!isOnOfertasPage && (
+          <Link
+            href="/ofertas"
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 sm:px-3 py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-widest transition-opacity hover:opacity-90 rounded-xs max-w-[130px] sm:max-w-none"
+            style={{
+              backgroundColor: "var(--promo-accent)",
+              color: "var(--promo-accent-fg)",
+            }}
+          >
+            <span className="truncate">{ctaLabel}</span>
+            <ArrowRight className="w-3 h-3 shrink-0" />
+          </Link>
+        )}
       </div>
     </div>
   );

@@ -322,28 +322,32 @@ export default function ProductCard(props: ProductCardProps) {
           )}
         </Link>
 
-        {total_stock_online <= 3 && total_stock_online > 0 && (
-          <span
-            className={`absolute top-2 left-2 bg-black text-white font-bold uppercase tracking-widest pointer-events-none z-10 ${
-              isCompact ? "text-[7px] px-1 py-0.5" : "text-[9px] px-2 py-0.5"
-            }`}
-          >
-            ÚLTIMAS UNIDADES
-          </span>
-        )}
+        {(hasPromoBadge || (total_stock_online <= 3 && total_stock_online > 0)) && (
+          <div className="absolute top-2 left-2 right-2 flex flex-col items-start gap-1 pointer-events-none z-10">
+            {hasPromoBadge && (
+              <span
+                className={`max-w-full truncate font-bold uppercase tracking-widest rounded-xs ${
+                  isCompact ? "text-[7px] px-1.5 py-0.5" : "text-[9px] px-2 py-0.5"
+                }`}
+                style={{
+                  backgroundColor: "var(--promo-badge-bg)",
+                  color: "var(--promo-badge-fg)",
+                }}
+              >
+                {promoState.badgeText}
+              </span>
+            )}
 
-        {hasPromoBadge && (
-          <span
-            className={`absolute top-2 right-2 font-bold uppercase tracking-widest pointer-events-none z-10 rounded-xs ${
-              isCompact ? "text-[7px] px-1.5 py-0.5" : "text-[9px] px-2 py-0.5"
-            }`}
-            style={{
-              backgroundColor: "var(--promo-badge-bg)",
-              color: "var(--promo-badge-fg)",
-            }}
-          >
-            {promoState.badgeText}
-          </span>
+            {total_stock_online <= 3 && total_stock_online > 0 && (
+              <span
+                className={`max-w-full truncate bg-black text-white font-bold uppercase tracking-widest rounded-xs ${
+                  isCompact ? "text-[7px] px-1 py-0.5" : "text-[9px] px-2 py-0.5"
+                }`}
+              >
+                ÚLTIMAS UNIDADES
+              </span>
+            )}
+          </div>
         )}
 
         {/* Quick Add Button overlay (Shein style) */}
