@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { WishlistProvider } from "@/components/store/WishlistContext";
 import { CartProvider } from "@/components/store/CartContext";
@@ -20,6 +20,10 @@ const geistMono = localFont({
 });
 
 const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://www.quefranelas.com";
+
+export const viewport: Viewport = {
+  themeColor: "#000000",
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(baseUrl),
