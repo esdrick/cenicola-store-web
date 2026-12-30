@@ -180,15 +180,6 @@ export default function StoreHomeClient() {
           {/* Gradientes Aclarados en Móvil / Un toque más oscuro en Pantalla Grande (md/lg) */}
           <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/45 sm:via-black/40 md:from-black/85 md:via-black/55 lg:via-black/60 to-transparent z-10 pointer-events-none" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10 z-10 pointer-events-none" />
-          {showPromoHero && (
-            <div
-              className="absolute inset-0 z-10 pointer-events-none"
-              style={{
-                background: "linear-gradient(105deg, var(--promo-bg) 0%, transparent 72%)",
-                opacity: 0.58,
-              }}
-            />
-          )}
 
           {/* Columna Izquierda: Texto e Identidad Pegados a la Izquierda */}
           <div className="relative z-20 w-full px-3 sm:px-8 lg:px-12 pb-8 sm:pb-14 pt-8 sm:pt-14">
