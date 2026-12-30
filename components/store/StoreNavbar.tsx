@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ShoppingBag, Heart, Search, Menu, X, User } from "lucide-react";
 import { usePromo } from "@/components/promo/PromoContext";
+import { useStorePause } from "./StorePauseContext";
 
 type StoreNavbarProps = {
   cartCount: number;
@@ -24,7 +25,9 @@ export default function StoreNavbar({
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { promoState } = usePromo();
+  const { pauseState } = useStorePause();
   const showOffersLink = promoState.bannerVisible || promoState.discountsLive;
+  const isStorePaused = pauseState.isEffectivelyPaused;
 
   useEffect(() => {
     setMounted(true);
@@ -149,17 +152,19 @@ export default function StoreNavbar({
             )}
           </button>
 
-          {/* 4. Carrito */}
-          <button
-            onClick={onOpenCart}
-            className="relative p-1 text-black hover:opacity-60 transition-opacity flex items-center gap-1"
-            aria-label="Carrito de compras"
-          >
-            <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5 stroke-[1.5]" />
-            <span className="text-[10px] sm:text-[11px] font-semibold tracking-wider uppercase">
-              ({mounted ? cartCount : 0})
-            </span>
-          </button>
+          {/* 4. Carrito (oculto cuando las compras están pausadas) */}
+          {!isStorePaused && (
+            <button
+              onClick={onOpenCart}
+              className="relative p-1 text-black hover:opacity-60 transition-opacity flex items-center gap-1"
+              aria-label="Carrito de compras"
+            >
+              <ShoppingBag className="w-4 h-4 sm:w-5 sm:h-5 stroke-[1.5]" />
+              <span className="text-[10px] sm:text-[11px] font-semibold tracking-wider uppercase">
+                ({mounted ? cartCount : 0})
+              </span>
+            </button>
+          )}
         </div>
       </div>
 

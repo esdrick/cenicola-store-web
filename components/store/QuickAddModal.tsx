@@ -8,6 +8,7 @@ import { getColorHex } from "@/lib/colors";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
 import { usePromo } from "@/components/promo/PromoContext";
 import { useCart } from "@/components/store/CartContext";
+import { useStorePause } from "@/components/store/StorePauseContext";
 import { calculateCart, findPromoGroup } from "@/lib/promo/pricing";
 
 export type QuickAddProductVariant = {
@@ -59,6 +60,8 @@ export default function QuickAddModal({
   const router = useRouter();
   const { promoState, paymentMethod } = usePromo();
   const { cart } = useCart();
+  const { pauseState } = useStorePause();
+  const isStorePaused = pauseState.isEffectivelyPaused;
   const [selectedVariant, setSelectedVariant] = useState<QuickAddProductVariant | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
   const [isAdded, setIsAdded] = useState<boolean>(false);
@@ -138,7 +141,7 @@ export default function QuickAddModal({
     projectedTotalItems >= 6 ? "Mayor" : projectedTotalItems >= 3 ? "Paquete" : undefined;
 
   const handleConfirmAdd = () => {
-    if (!selectedVariant || selectedVariant.stock_online <= 0) return;
+    if (isStorePaused || !selectedVariant || selectedVariant.stock_online <= 0) return;
     onAddToCart(selectedVariant, itemQuantity);
     setIsAdded(true);
   };
@@ -483,11 +486,13 @@ export default function QuickAddModal({
             {!isAdded ? (
               <button
                 onClick={handleConfirmAdd}
-                disabled={!selectedVariant || selectedVariant.stock_online <= 0}
+                disabled={isStorePaused || !selectedVariant || selectedVariant.stock_online <= 0}
                 className="w-full bg-black hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 text-white text-xs font-semibold uppercase tracking-widest py-3.5 px-4 rounded-none transition-all flex items-center justify-center gap-2 active:scale-[0.99] shadow-xs"
               >
                 <ShoppingBag className="w-4 h-4 stroke-[1.8]" />
-                {!selectedVariant || selectedVariant.stock_online <= 0
+                {isStorePaused
+                  ? "DISPONIBLE PRÓXIMAMENTE"
+                  : !selectedVariant || selectedVariant.stock_online <= 0
                   ? "AGOTADO EN TIENDA"
                   : `CONFIRMAR Y AÑADIR · $${subtotalUsd.toFixed(2)}`}
               </button>

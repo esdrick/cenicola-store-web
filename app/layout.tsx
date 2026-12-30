@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { WishlistProvider } from "@/components/store/WishlistContext";
 import { CartProvider } from "@/components/store/CartContext";
+import { StorePauseProvider } from "@/components/store/StorePauseContext";
 import { PromoProvider } from "@/components/promo/PromoContext";
 import { getPublicPromoState } from "@/lib/promo/server";
+import { getPublicStorePauseState } from "@/lib/store-pause/server";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -76,18 +78,23 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const promoState = await getPublicPromoState();
+  const [promoState, pauseState] = await Promise.all([
+    getPublicPromoState(),
+    getPublicStorePauseState(),
+  ]);
 
   return (
     <html lang="es" suppressHydrationWarning>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`} suppressHydrationWarning>
-        <PromoProvider initialPromoState={promoState}>
-          <WishlistProvider>
-            <CartProvider>
-              {children}
-            </CartProvider>
-          </WishlistProvider>
-        </PromoProvider>
+        <StorePauseProvider initialPauseState={pauseState}>
+          <PromoProvider initialPromoState={promoState}>
+            <WishlistProvider>
+              <CartProvider>
+                {children}
+              </CartProvider>
+            </WishlistProvider>
+          </PromoProvider>
+        </StorePauseProvider>
       </body>
     </html>
   );

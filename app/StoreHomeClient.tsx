@@ -11,10 +11,12 @@ import CartDrawer from "@/components/store/CartDrawer";
 import WishlistDrawer from "@/components/store/WishlistDrawer";
 import SearchDrawer from "@/components/store/SearchDrawer";
 import QuickAddModal, { type QuickAddProduct, type QuickAddProductVariant } from "@/components/store/QuickAddModal";
-import PromoHeroBlock from "@/components/promo/PromoHeroBlock";
+import PromoCountdown from "@/components/promo/PromoCountdown";
+import { usePromo } from "@/components/promo/PromoContext";
+import { useStorePause } from "@/components/store/StorePauseContext";
 import { useWishlist } from "@/components/store/WishlistContext";
 import { useCart } from "@/components/store/CartContext";
-import { ArrowRight, ShoppingBag } from "lucide-react";
+import { ArrowRight, ShoppingBag, Tag } from "lucide-react";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
 
 type ProductType = {
@@ -45,6 +47,11 @@ export default function StoreHomeClient() {
   const [quickAddTargetProduct, setQuickAddTargetProduct] = useState<QuickAddProduct | null>(null);
 
   const { cartCount, addToCart, isCartOpen, openCart, closeCart } = useCart();
+  const { promoState } = usePromo();
+  const { pauseState } = useStorePause();
+  const isStorePaused = pauseState.isEffectivelyPaused;
+  const promoHeroTitle = promoState.bannerTitle || promoState.campaignName;
+  const showPromoHero = !isStorePaused && promoState.bannerVisible && Boolean(promoHeroTitle);
 
   const handleOpenQuickAddModal = (prod: QuickAddProduct) => {
     setQuickAddTargetProduct(prod);
@@ -135,9 +142,7 @@ export default function StoreHomeClient() {
       />
 
       <main className="flex-1">
-        <PromoHeroBlock />
-
-        {/* Hero Banner: Logo Gigante en la Esquina Superior Derecha, Texto Pegado a la Izquierda */}
+        {/* Hero Banner Unificado: Pausa / Campaña Promocional / Colección por Defecto */}
         <section className="relative h-[80vh] sm:h-[85vh] bg-black text-white flex items-end justify-start overflow-hidden border-b border-slate-900">
           
           {/* LOGO EN LA ESQUINA SUPERIOR DERECHA (DUPLICADO EN TAMAÑO) */}
@@ -175,29 +180,126 @@ export default function StoreHomeClient() {
           {/* Gradientes Aclarados en Móvil / Un toque más oscuro en Pantalla Grande (md/lg) */}
           <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/45 sm:via-black/40 md:from-black/85 md:via-black/55 lg:via-black/60 to-transparent z-10 pointer-events-none" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/10 z-10 pointer-events-none" />
+          {showPromoHero && (
+            <div
+              className="absolute inset-0 z-10 pointer-events-none"
+              style={{
+                background: "linear-gradient(105deg, var(--promo-bg) 0%, transparent 72%)",
+                opacity: 0.58,
+              }}
+            />
+          )}
 
           {/* Columna Izquierda: Texto e Identidad Pegados a la Izquierda */}
           <div className="relative z-20 w-full px-3 sm:px-8 lg:px-12 pb-8 sm:pb-14 pt-8 sm:pt-14">
-            <div className="max-w-xl space-y-3 text-left">
-              <span className="text-[11px] uppercase tracking-[0.25em] font-normal text-slate-200 block drop-shadow">
-                COLECCIÓN 2026 · ÚLTIMAS PRENDAS
-              </span>
-              <h1 className="font-sans text-3xl sm:text-5xl lg:text-6xl font-normal uppercase tracking-tight leading-none text-white drop-shadow-md">
-                NUEVAS TENDENCIAS
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-200 font-normal max-w-md pt-1 leading-relaxed drop-shadow">
-                Prendas confeccionadas con la máxima calidad. Somos fabricantes: viste a la vanguardia o impulsa tu propio negocio al mejor precio. Envíos directos y seguros a toda Venezuela.
-              </p>
+            {isStorePaused ? (
+              <div className="max-w-xl space-y-3 text-left">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className="inline-flex items-center gap-2 text-[10px] sm:text-[11px] uppercase tracking-[0.22em] font-normal text-slate-200 drop-shadow">
+                    <span className="w-1.5 h-1.5 bg-white inline-block shrink-0" />
+                    TIENDA ONLINE
+                  </span>
+                  {pauseState.periodLabel && (
+                    <span className="border border-white/40 bg-black/30 backdrop-blur-xs px-2.5 py-0.5 text-[10px] sm:text-[11px] uppercase tracking-[0.18em] text-white font-medium">
+                      {pauseState.periodLabel}
+                    </span>
+                  )}
+                </div>
 
-              <div className="pt-4 flex items-center justify-start">
-                <Link
-                  href="/catalogo"
-                  className="inline-flex items-center gap-2 bg-white text-black px-7 py-3.5 text-xs font-normal uppercase tracking-widest hover:bg-slate-200 transition-colors shadow-lg"
-                >
-                  VER TIENDA <ArrowRight className="w-4 h-4" />
-                </Link>
+                <h1 className="font-sans text-3xl sm:text-5xl lg:text-6xl font-normal uppercase tracking-tight leading-none text-white drop-shadow-md">
+                  {pauseState.title}
+                </h1>
+
+                <p className="text-xs sm:text-sm text-slate-200 font-normal max-w-md pt-1 leading-relaxed drop-shadow">
+                  {pauseState.message}
+                </p>
+
+                <div className="pt-4 flex items-center justify-start">
+                  <Link
+                    href="/catalogo"
+                    className="inline-flex items-center gap-2 bg-white text-black px-7 py-3.5 text-xs font-normal uppercase tracking-widest hover:bg-slate-200 transition-colors shadow-lg"
+                  >
+                    EXPLORAR CATÁLOGO <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
               </div>
-            </div>
+            ) : showPromoHero ? (
+              <div
+                aria-label={`Campaña promocional ${promoState.campaignName || promoHeroTitle}`}
+                className="max-w-xl space-y-3 text-left"
+              >
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.2em] rounded-xs"
+                    style={{
+                      backgroundColor: "var(--promo-badge-bg)",
+                      color: "var(--promo-badge-fg)",
+                      border: "1px solid rgba(255,255,255,0.22)",
+                    }}
+                  >
+                    <Tag className="w-3 h-3" />
+                    {promoState.badgeText}
+                  </span>
+
+                  <PromoCountdown
+                    startsAt={promoState.startsAt}
+                    endsAt={promoState.endsAt}
+                    discountsLive={promoState.discountsLive}
+                  />
+                </div>
+
+                <h1 className="font-sans text-3xl sm:text-5xl lg:text-6xl font-normal uppercase tracking-tight leading-none text-white drop-shadow-md">
+                  {promoHeroTitle}
+                </h1>
+
+                {promoState.bannerSubtitle && (
+                  <p className="text-xs sm:text-sm text-slate-200 font-normal max-w-md pt-1 leading-relaxed drop-shadow">
+                    {promoState.bannerSubtitle}
+                  </p>
+                )}
+
+                <div className="pt-4 flex flex-wrap items-center justify-start gap-3">
+                  <Link
+                    href="/ofertas"
+                    className="inline-flex items-center gap-2 px-7 py-3.5 text-xs font-semibold uppercase tracking-widest hover:opacity-90 transition-opacity shadow-lg"
+                    style={{
+                      backgroundColor: "var(--promo-accent)",
+                      color: "var(--promo-accent-fg)",
+                    }}
+                  >
+                    <span>{promoState.bannerCtaText || "VER OFERTAS"}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                  <Link
+                    href="/catalogo"
+                    className="inline-flex items-center gap-2 border border-white/60 bg-black/25 backdrop-blur-xs text-white px-6 py-3.5 text-xs font-normal uppercase tracking-widest hover:bg-white hover:text-black transition-colors"
+                  >
+                    VER TIENDA
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="max-w-xl space-y-3 text-left">
+                <span className="text-[11px] uppercase tracking-[0.25em] font-normal text-slate-200 block drop-shadow">
+                  COLECCIÓN 2026 · ÚLTIMAS PRENDAS
+                </span>
+                <h1 className="font-sans text-3xl sm:text-5xl lg:text-6xl font-normal uppercase tracking-tight leading-none text-white drop-shadow-md">
+                  NUEVAS TENDENCIAS
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-200 font-normal max-w-md pt-1 leading-relaxed drop-shadow">
+                  Prendas confeccionadas con la máxima calidad. Somos fabricantes: viste a la vanguardia o impulsa tu propio negocio al mejor precio. Envíos directos y seguros a toda Venezuela.
+                </p>
+
+                <div className="pt-4 flex items-center justify-start">
+                  <Link
+                    href="/catalogo"
+                    className="inline-flex items-center gap-2 bg-white text-black px-7 py-3.5 text-xs font-normal uppercase tracking-widest hover:bg-slate-200 transition-colors shadow-lg"
+                  >
+                    VER TIENDA <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Indicadores de diapositiva abajo a la derecha */}

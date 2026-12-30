@@ -8,6 +8,7 @@ import { sendOrderCreatedEmail } from "@/lib/email";
 import { isDivisasPaymentMethod } from "@/lib/whatsapp";
 import { checkRateLimit } from "@/lib/rate-limiter";
 import { getPromoState } from "@/lib/promo/server";
+import { getFreshStorePauseState } from "@/lib/store-pause/server";
 import { calculateCart, fromCents, roundUpUsdTotal, toCents } from "@/lib/promo/pricing";
 import type { PaymentType } from "@/app/generated/prisma/client";
 
@@ -56,6 +57,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "El checkout directo web no está habilitado. Realiza tu compra a través de WhatsApp." },
       { status: 403 }
+    );
+  }
+
+  // 0. Authoritative uncached check: block all web orders when store purchases are paused
+  const pauseState = await getFreshStorePauseState();
+  if (pauseState.isEffectivelyPaused) {
+    const periodSuffix = pauseState.periodLabel ? ` (${pauseState.periodLabel})` : "";
+    return NextResponse.json(
+      {
+        error: `Las compras en línea están pausadas temporalmente${periodSuffix}. Puedes seguir explorando el catálogo y volver pronto.`,
+        code: "STORE_PAUSED",
+        pause_state: pauseState,
+      },
+      {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      }
     );
   }
 

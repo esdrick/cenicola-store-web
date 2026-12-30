@@ -13,6 +13,7 @@ import SearchDrawer from "@/components/store/SearchDrawer";
 import QuickAddModal, { type QuickAddProduct, type QuickAddProductVariant } from "@/components/store/QuickAddModal";
 import { useWishlist } from "@/components/store/WishlistContext";
 import { useCart } from "@/components/store/CartContext";
+import { useStorePause } from "@/components/store/StorePauseContext";
 import ProductDetailSkeleton from "@/components/store/ProductDetailSkeleton";
 import PromoProductTierTable from "@/components/promo/PromoProductTierTable";
 import { usePromo } from "@/components/promo/PromoContext";
@@ -84,6 +85,8 @@ export default function ProductDetailClient() {
   const [quickAddTargetProduct, setQuickAddTargetProduct] = useState<QuickAddProduct | null>(null);
 
   const { cartCount, addToCart, isCartOpen, openCart, closeCart } = useCart();
+  const { pauseState } = useStorePause();
+  const isStorePaused = pauseState.isEffectivelyPaused;
   const { isInWishlist, toggleWishlist, wishlistCount } = useWishlist();
   const { promoState } = usePromo();
 
@@ -470,16 +473,26 @@ export default function ProductDetailClient() {
             {/* Action Buttons */}
             <div className="pt-3 border-t border-slate-100 space-y-2.5">
               <div className="flex items-center gap-2.5">
-                <button
-                  onClick={() => handleOpenQuickAddModal()}
-                  disabled={!selectedVariant || selectedVariant.stock_online <= 0}
-                  className="flex-1 bg-black text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 font-normal py-3.5 px-5 text-[11px] uppercase tracking-widest transition-colors flex items-center justify-center gap-2 rounded-xs shadow-xs"
-                >
-                  <ShoppingBag className="w-4 h-4 stroke-[1.8]" />
-                  {!selectedVariant || selectedVariant.stock_online <= 0
-                    ? "AGOTADO EN TIENDA"
-                    : `AÑADIR A LA CESTA · $${bcvPriceUsd.toFixed(2)}`}
-                </button>
+                {isStorePaused ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="flex-1 bg-neutral-100 text-neutral-500 border border-neutral-300 font-normal py-3.5 px-5 text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 cursor-not-allowed select-none"
+                  >
+                    DISPONIBLE PRÓXIMAMENTE
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => handleOpenQuickAddModal()}
+                    disabled={!selectedVariant || selectedVariant.stock_online <= 0}
+                    className="flex-1 bg-black text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 font-normal py-3.5 px-5 text-[11px] uppercase tracking-widest transition-colors flex items-center justify-center gap-2 rounded-xs shadow-xs"
+                  >
+                    <ShoppingBag className="w-4 h-4 stroke-[1.8]" />
+                    {!selectedVariant || selectedVariant.stock_online <= 0
+                      ? "AGOTADO EN TIENDA"
+                      : `AÑADIR A LA CESTA · $${bcvPriceUsd.toFixed(2)}`}
+                  </button>
+                )}
 
                 <button
                   onClick={() =>
@@ -505,6 +518,13 @@ export default function ProductDetailClient() {
                   <Bookmark className={`w-4 h-4 ${isFavorite ? "fill-white text-white" : "stroke-[1.5]"}`} />
                 </button>
               </div>
+              {isStorePaused && (
+                <p className="text-[10px] text-neutral-500 uppercase tracking-wider leading-relaxed">
+                  {pauseState.periodLabel
+                    ? `${pauseState.periodLabel} · Puedes guardar esta prenda en favoritos mientras reanudamos las compras.`
+                    : "Puedes guardar esta prenda en favoritos mientras reanudamos las compras en línea."}
+                </p>
+              )}
             </div>
 
             {/* Product Description */}

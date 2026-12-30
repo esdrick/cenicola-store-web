@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import {
   DEFAULT_INACTIVE_PROMO_STATE,
   type PromoPaymentMethod,
@@ -8,6 +8,8 @@ import {
 } from "@/lib/promo/types";
 import { getPromoThemeStyle } from "@/lib/promo/themes";
 import { evaluatePromoWindow } from "@/lib/promo/schedule";
+import { applyStorePauseToPromoState } from "@/lib/store-pause/schedule";
+import { useStorePause } from "@/components/store/StorePauseContext";
 import PromoAnnouncementBar from "./PromoAnnouncementBar";
 import PromoPreviewBar from "./PromoPreviewBar";
 
@@ -45,6 +47,7 @@ export function PromoProvider({
   children: React.ReactNode;
 }) {
   // First client render uses initialPromoState verbatim so it matches SSR HTML (zero hydration mismatch)
+  const { pauseState } = useStorePause();
   const [promoState, setPromoState] = useState<PromoState>(initialPromoState);
   const [paymentMethod, setPaymentMethodState] = useState<PromoPaymentMethod>("bcv");
   const [isPreviewChecking, setIsPreviewChecking] = useState<boolean>(true);
@@ -171,17 +174,25 @@ export function PromoProvider({
     }
   }, []);
 
+  const effectivePromoState = useMemo(
+    () => applyStorePauseToPromoState(promoState, pauseState),
+    [promoState, pauseState]
+  );
+
   const hasAnyPromoActive =
-    promoState.bannerVisible || promoState.discountsLive || promoState.isPreview;
+    !pauseState.isEffectivelyPaused &&
+    (effectivePromoState.bannerVisible ||
+      effectivePromoState.discountsLive ||
+      effectivePromoState.isPreview);
 
   const themeStyle = hasAnyPromoActive
-    ? getPromoThemeStyle(promoState.themePreset)
+    ? getPromoThemeStyle(effectivePromoState.themePreset)
     : undefined;
 
   return (
     <PromoContext.Provider
       value={{
-        promoState,
+        promoState: effectivePromoState,
         setPromoState,
         paymentMethod,
         setPaymentMethod,
@@ -190,11 +201,11 @@ export function PromoProvider({
     >
       <div
         style={themeStyle}
-        className={promoState.isPreview ? "pb-12" : undefined}
+        className={effectivePromoState.isPreview && !pauseState.isEffectivelyPaused ? "pb-12" : undefined}
       >
-        <PromoAnnouncementBar promoState={promoState} />
+        <PromoAnnouncementBar promoState={effectivePromoState} />
         {children}
-        <PromoPreviewBar promoState={promoState} />
+        {!pauseState.isEffectivelyPaused && <PromoPreviewBar promoState={effectivePromoState} />}
       </div>
     </PromoContext.Provider>
   );

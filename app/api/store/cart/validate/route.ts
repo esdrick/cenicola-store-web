@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getFreshStorePauseState } from "@/lib/store-pause/server";
+import type { StorePauseState } from "@/lib/store-pause/types";
 
 export type CartItemStockCheck = {
   variant_id: string;
@@ -20,6 +22,8 @@ export type CartValidationResponse = {
   hasStockIssues: boolean;
   hasOutOfStock: boolean;
   hasInsufficientStock: boolean;
+  storePaused?: boolean;
+  pauseState?: StorePauseState;
   items: CartItemStockCheck[];
 };
 
@@ -31,13 +35,17 @@ export async function POST(request: NextRequest) {
     }
 
     const itemsInput: Array<{ variant_id: string; quantity: number }> = body.items;
+    const pauseState = await getFreshStorePauseState();
+    const storePaused = pauseState.isEffectivelyPaused;
 
     if (itemsInput.length === 0) {
       return NextResponse.json<CartValidationResponse>({
-        isValid: true,
+        isValid: !storePaused,
         hasStockIssues: false,
         hasOutOfStock: false,
         hasInsufficientStock: false,
+        storePaused,
+        pauseState,
         items: [],
       });
     }
@@ -118,10 +126,12 @@ export async function POST(request: NextRequest) {
     const hasStockIssues = hasOutOfStock || hasInsufficientStock;
 
     return NextResponse.json<CartValidationResponse>({
-      isValid: !hasStockIssues,
+      isValid: !hasStockIssues && !storePaused,
       hasStockIssues,
       hasOutOfStock,
       hasInsufficientStock,
+      storePaused,
+      pauseState,
       items: validatedItems,
     });
   } catch (error) {

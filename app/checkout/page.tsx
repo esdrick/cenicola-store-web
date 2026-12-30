@@ -32,6 +32,7 @@ import { getWhatsAppUrl, isDivisasPaymentMethod } from "@/lib/whatsapp";
 import { STORE_OFFICES, PICKUP_ESTIMATED_TIME, type StoreOfficeKey } from "@/lib/store-locations";
 import { useCart } from "@/components/store/CartContext";
 import { usePromo } from "@/components/promo/PromoContext";
+import { useStorePause } from "@/components/store/StorePauseContext";
 import { calculateCart, roundUpUsdTotal } from "@/lib/promo/pricing";
 
 interface BankAccountInfo {
@@ -64,6 +65,7 @@ export default function CheckoutPage() {
     validateStock,
   } = useCart();
   const { promoState, setPromoState, setPaymentMethod } = usePromo();
+  const { pauseState, setPauseState, refreshPauseState } = useStorePause();
   const [bcvRate, setBcvRate] = useState<number>(1);
   const [searchDrawerOpen, setSearchDrawerOpen] = useState(false);
   const [priceMismatchWarning, setPriceMismatchWarning] = useState("");
@@ -225,8 +227,9 @@ export default function CheckoutPage() {
     }
   }, [hasOutOfStock, hasInsufficientStock, affectedStockItems.length, hasAutoOpenedModal, stockModalOpen]);
 
-  // Check Auth & BCV Rate, Validate Stock
+  // Check Auth & BCV Rate, Validate Stock, and Refresh Store Pause Status
   useEffect(() => {
+    refreshPauseState();
     validateStock();
 
     // Check logged in customer session
@@ -273,7 +276,7 @@ export default function CheckoutPage() {
       })
       .catch(() => null)
       .finally(() => setBanksLoading(false));
-  }, [validateStock]);
+  }, [validateStock, refreshPauseState]);
 
   // Auth Submission (Login, Register or Forgot Password)
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -713,6 +716,11 @@ export default function CheckoutPage() {
       return;
     }
 
+    if (pauseState.isEffectivelyPaused) {
+      setOrderError("Las compras en línea están pausadas temporalmente.");
+      return;
+    }
+
     if (!isCashPayment && !paymentPhoto) {
       setOrderError("Por favor adjunta la foto o captura del comprobante de pago.");
       return;
@@ -760,6 +768,19 @@ export default function CheckoutPage() {
       });
 
       const data = await res.json();
+      if (res.status === 503 && data.code === "STORE_PAUSED") {
+        if (data.pause_state) {
+          setPauseState(data.pause_state);
+        } else {
+          void refreshPauseState();
+        }
+        setOrderError(data.error || "Las compras en línea están pausadas temporalmente.");
+        if (typeof window !== "undefined") {
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+        return;
+      }
+
       if (res.status === 409 && data.code === "PRICE_MISMATCH") {
         if (data.promo_state) {
           setPromoState(data.promo_state);
@@ -814,7 +835,7 @@ export default function CheckoutPage() {
 
   // WhatsApp Order Submission
   const handleSendWhatsApp = () => {
-    if (promoState.isPreview) return;
+    if (promoState.isPreview || pauseState.isEffectivelyPaused) return;
 
     if (hasOutOfStock || hasInsufficientStock) {
       setStockModalOpen(true);
@@ -893,6 +914,45 @@ export default function CheckoutPage() {
             }
             onContinueShopping={() => router.push("/catalogo")}
           />
+        </main>
+      ) : pauseState.isEffectivelyPaused ? (
+        <main className="flex-1 flex flex-col items-center justify-center min-h-[60vh] px-4 sm:px-8 py-16 bg-white">
+          <div className="max-w-xl w-full border border-black/15 bg-neutral-950 text-white p-8 sm:p-12 space-y-6 text-left">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.22em] text-neutral-300 font-medium">
+                <span className="w-1.5 h-1.5 bg-white inline-block shrink-0" />
+                TIENDA ONLINE
+              </span>
+              {pauseState.periodLabel && (
+                <span className="border border-white/30 px-2.5 py-0.5 text-[10px] uppercase tracking-[0.18em] text-white font-medium">
+                  {pauseState.periodLabel}
+                </span>
+              )}
+            </div>
+
+            <h1 className="font-sans text-2xl sm:text-3xl font-normal uppercase tracking-tight leading-none text-white">
+              {pauseState.title}
+            </h1>
+
+            <p className="text-xs sm:text-sm text-neutral-300 font-normal leading-relaxed">
+              {pauseState.message}
+            </p>
+
+            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <Link
+                href="/catalogo"
+                className="bg-white text-black px-6 py-3.5 text-[11px] font-normal uppercase tracking-widest hover:bg-neutral-200 transition-colors text-center"
+              >
+                EXPLORAR CATÁLOGO
+              </Link>
+              <Link
+                href="/cuenta"
+                className="border border-white/30 text-white px-6 py-3.5 text-[11px] font-normal uppercase tracking-widest hover:border-white transition-colors text-center"
+              >
+                VER MIS PEDIDOS
+              </Link>
+            </div>
+          </div>
         </main>
       ) : cart.length === 0 ? (
         <main className="flex-1 flex flex-col items-center justify-center min-h-[50vh] text-center space-y-3 py-16 px-4">

@@ -7,6 +7,7 @@ import SafeImage from "@/components/ui/SafeImage";
 import { getColorHex, isLightColor } from "@/lib/colors";
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
 import { usePromo } from "@/components/promo/PromoContext";
+import { useStorePause } from "./StorePauseContext";
 import { findPromoGroup, getGroupTierPrices } from "@/lib/promo/pricing";
 
 type ProductCardProps = {
@@ -58,6 +59,8 @@ export default function ProductCard(props: ProductCardProps) {
   } = props;
 
   const { promoState, paymentMethod } = usePromo();
+  const { pauseState } = useStorePause();
+  const isStorePaused = pauseState.isEffectivelyPaused;
   const promoGroup = promoState.discountsLive ? findPromoGroup(type, promoState) : null;
   const promoPrices = promoGroup ? getGroupTierPrices(promoGroup, paymentMethod) : null;
   const hasPromoBadge = Boolean(promoGroup);
@@ -249,7 +252,7 @@ export default function ProductCard(props: ProductCardProps) {
             />
           </button>
 
-          {onQuickAdd && (
+          {onQuickAdd && !isStorePaused && (
             <button
               onClick={handleQuickAddClick}
               className="inline-flex items-center gap-1 px-2.5 py-1 bg-black text-white text-[10px] font-semibold uppercase tracking-wider hover:bg-slate-800 transition-colors rounded-xs"
@@ -344,7 +347,7 @@ export default function ProductCard(props: ProductCardProps) {
         )}
 
         {/* Quick Add Button overlay (Shein style) */}
-        {onQuickAdd && total_stock_online > 0 && (
+        {onQuickAdd && !isStorePaused && total_stock_online > 0 && (
           <button
             onClick={handleQuickAddClick}
             className={`absolute bottom-2 right-2 bg-black text-white rounded-xs shadow-md hover:bg-slate-800 transition-all opacity-95 sm:opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1 z-10 active:scale-95 ${

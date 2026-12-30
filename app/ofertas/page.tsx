@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { getTasa } from "@/lib/tasa-cambio";
 import { getPublicPromoState } from "@/lib/promo/server";
+import { getPublicStorePauseState } from "@/lib/store-pause/server";
 import OfertasClient, { type OfertasProductItem } from "./OfertasClient";
 
 export const revalidate = 600;
@@ -125,8 +126,8 @@ const getCachedOfertasCatalog = unstable_cache(
 );
 
 export default async function OfertasPage() {
-  // Touch public promo state so route is tagged with "promo" without opting into dynamic rendering
-  await getPublicPromoState();
+  // Touch public promo & store-pause states so route is tagged without opting into dynamic rendering
+  await Promise.all([getPublicPromoState(), getPublicStorePauseState()]);
   const { products, bcvRate } = await getCachedOfertasCatalog();
 
   return <OfertasClient initialProducts={products} bcvRate={bcvRate} />;

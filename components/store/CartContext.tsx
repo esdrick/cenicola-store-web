@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import type { CartItemType } from "./CartDrawer";
 import type { CartValidationResponse, CartItemStockCheck } from "@/app/api/store/cart/validate/route";
+import { useStorePause } from "./StorePauseContext";
 
 const LOCAL_STORAGE_KEY = "cenicola_cart";
 
@@ -32,6 +33,7 @@ type CartContextType = {
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  const { pauseState, setPauseState } = useStorePause();
   const [cart, setCart] = useState<CartItemType[]>([]);
   const [mounted, setMounted] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -122,6 +124,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         const data: CartValidationResponse = await res.json();
         setValidationResult(data);
+        if (data.pauseState) {
+          setPauseState(data.pauseState);
+        }
         // Backfill missing product_type for items stored in localStorage prior to promos
         const typeMap = new Map<string, string>();
         for (const item of data.items) {
@@ -151,7 +156,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setIsValidatingStock(false);
     }
     return null;
-  }, [cart]);
+  }, [cart, setPauseState]);
 
   // Auto-validate when cart changes (after initial mount)
   useEffect(() => {
@@ -181,46 +186,59 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("focus", handleFocus);
   }, [cart, validateStock]);
 
+  // Auto-close cart drawer if store becomes paused
+  useEffect(() => {
+    if (pauseState.isEffectivelyPaused && isCartOpen) {
+      setIsCartOpen(false);
+    }
+  }, [pauseState.isEffectivelyPaused, isCartOpen]);
+
   // Drawer Controls
   const openCart = useCallback(() => {
+    if (pauseState.isEffectivelyPaused) return;
     setIsCartOpen(true);
     if (cart.length > 0) {
       validateStock(cart);
     }
-  }, [cart, validateStock]);
+  }, [cart, validateStock, pauseState.isEffectivelyPaused]);
 
   const closeCart = useCallback(() => {
     setIsCartOpen(false);
   }, []);
 
   const toggleCart = useCallback(() => {
+    if (pauseState.isEffectivelyPaused) return;
     setIsCartOpen((prev) => {
       if (!prev && cart.length > 0) {
         validateStock(cart);
       }
       return !prev;
     });
-  }, [cart, validateStock]);
+  }, [cart, validateStock, pauseState.isEffectivelyPaused]);
 
   // Cart Mutators
-  const addToCart = useCallback((newItem: CartItemType) => {
-    setCart((prev) => {
-      const idx = prev.findIndex((i) => i.variant_id === newItem.variant_id);
-      if (idx >= 0) {
-        const maxStock = newItem.stock_online ?? prev[idx].stock_online ?? 999;
-        return prev.map((item, i) =>
-          i === idx
-            ? {
-                ...item,
-                ...newItem,
-                quantity: Math.min(item.quantity + newItem.quantity, maxStock),
-              }
-            : item
-        );
-      }
-      return [...prev, newItem];
-    });
-  }, []);
+  const addToCart = useCallback(
+    (newItem: CartItemType) => {
+      if (pauseState.isEffectivelyPaused) return;
+      setCart((prev) => {
+        const idx = prev.findIndex((i) => i.variant_id === newItem.variant_id);
+        if (idx >= 0) {
+          const maxStock = newItem.stock_online ?? prev[idx].stock_online ?? 999;
+          return prev.map((item, i) =>
+            i === idx
+              ? {
+                  ...item,
+                  ...newItem,
+                  quantity: Math.min(item.quantity + newItem.quantity, maxStock),
+                }
+              : item
+          );
+        }
+        return [...prev, newItem];
+      });
+    },
+    [pauseState.isEffectivelyPaused]
+  );
 
   const updateQuantity = useCallback((variant_id: string, quantity: number) => {
     setCart((prev) => {

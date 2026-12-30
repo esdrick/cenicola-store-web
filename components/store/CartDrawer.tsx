@@ -6,6 +6,7 @@ import { X, Trash2, ShoppingBag, ArrowRight, Minus, Plus, RefreshCw, Tag } from 
 import { getOptimizedCloudinaryUrl } from "@/lib/cloudinary";
 import { useCart } from "./CartContext";
 import { usePromo } from "@/components/promo/PromoContext";
+import { useStorePause } from "./StorePauseContext";
 import { calculateCart, roundUpUsdTotal } from "@/lib/promo/pricing";
 
 export type CartItemType = {
@@ -45,6 +46,8 @@ export default function CartDrawer({
 }: CartDrawerProps) {
   const contextValues = useCart();
   const { promoState, paymentMethod, setPaymentMethod } = usePromo();
+  const { pauseState } = useStorePause();
+  const isStorePaused = pauseState.isEffectivelyPaused;
 
   const isOpen = propsIsOpen !== undefined ? propsIsOpen : contextValues.isCartOpen;
   const onClose = propsOnClose || contextValues.closeCart;
@@ -198,6 +201,26 @@ export default function CartDrawer({
                   Divisa
                 </button>
               </div>
+            </div>
+          )}
+
+          {/* Lefties/Zara Store Pause Notice Banner */}
+          {isStorePaused && (
+            <div className="bg-neutral-950 text-white px-6 py-4 border-b border-white/15 space-y-1">
+              <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-neutral-300">
+                TIENDA ONLINE
+              </p>
+              <p className="text-xs font-normal uppercase tracking-wider text-white">
+                {pauseState.title}
+              </p>
+              {pauseState.periodLabel && (
+                <p className="text-[10px] uppercase tracking-[0.16em] text-neutral-300">
+                  {pauseState.periodLabel}
+                </p>
+              )}
+              <p className="text-[11px] text-neutral-400 leading-relaxed pt-0.5">
+                {pauseState.message}
+              </p>
             </div>
           )}
 
@@ -569,7 +592,22 @@ export default function CartDrawer({
                 </span>
               </div>
 
-              {hasAnyOutOfStock ? (
+              {isStorePaused ? (
+                <div className="space-y-1.5">
+                  <button
+                    type="button"
+                    disabled
+                    className="w-full bg-neutral-200 text-neutral-500 text-center py-3.5 px-4 text-xs font-normal uppercase tracking-widest flex items-center justify-center gap-2 cursor-not-allowed select-none"
+                  >
+                    DISPONIBLE PRÓXIMAMENTE
+                  </button>
+                  {pauseState.periodLabel && (
+                    <p className="text-[10px] text-neutral-500 text-center uppercase tracking-wider font-normal">
+                      {pauseState.periodLabel}
+                    </p>
+                  )}
+                </div>
+              ) : hasAnyOutOfStock ? (
                 <div className="space-y-1.5">
                   <button
                     disabled
